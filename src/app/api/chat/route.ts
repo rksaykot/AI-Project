@@ -86,10 +86,15 @@ export async function POST(req: NextRequest) {
     }
 
     // Determine the latest user message text
-    const latestUserText =
+    const rawUserText =
       userPrompt ||
       messages.filter((m) => m.sender === "user").slice(-1)[0]?.text ||
       "Hello!";
+
+    // Handle special call-start sentinel: replace with a natural call-opening instruction
+    const latestUserText = rawUserText === "__call_start__"
+      ? `You just called the user on their phone. Greet them naturally as ${persona.name} would, as if you just initiated a live voice call. Keep it warm, brief (1-2 sentences), and in character. Don't mention being an AI.`
+      : rawUserText;
 
     // Query database memories for this persona (prioritizing pinned and recent)
     let combinedMemories: MemoryItem[] = clientMemories;
@@ -112,18 +117,20 @@ export async function POST(req: NextRequest) {
       console.warn("Could not load DB memories for prompt:", e);
     }
 
-    // Persist incoming user message to Database
+    // Persist incoming user message to Database (skip internal sentinels)
     const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    try {
-      await dbSaveMessage({
-        id: `u-${Date.now()}`,
-        personaId: persona.id,
-        sender: "user",
-        text: latestUserText,
-        timestamp: nowTime,
-      });
-    } catch (e) {
-      console.warn("Could not persist user message:", e);
+    if (rawUserText !== "__call_start__") {
+      try {
+        await dbSaveMessage({
+          id: `u-${Date.now()}`,
+          personaId: persona.id,
+          sender: "user",
+          text: rawUserText,
+          timestamp: nowTime,
+        });
+      } catch (e) {
+        console.warn("Could not persist user message:", e);
+      }
     }
 
     // Check if GEMINI_API_KEY is configured

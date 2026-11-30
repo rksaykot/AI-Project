@@ -9,12 +9,15 @@ import {
   Check,
   CheckCircle2,
   Circle,
+  Edit2,
   MessageSquare,
   MessageSquareHeart,
   Phone,
   PhoneIncoming,
   PlusCircle,
   Sparkles,
+  Trash2,
+  X,
   Zap,
 } from "lucide-react";
 import { useCompanion } from "@/context/CompanionContext";
@@ -32,9 +35,11 @@ export default function DashboardHome() {
     toggleReminderCompleted,
     triggerReminderImmediately,
     markInteractionRead,
+    deletePersona,
   } = useCompanion();
 
   const [interactionFilter, setInteractionFilter] = useState<"all" | "call" | "proactive_message">("all");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const filteredInteractions = interactions.filter((item) =>
     interactionFilter === "all" ? true : item.type === interactionFilter
@@ -116,6 +121,51 @@ export default function DashboardHome() {
                 key={persona.id}
                 className="group relative rounded-3xl bg-[#0a0d18]/90 border border-white/10 hover:border-indigo-500/50 p-5 shadow-xl backdrop-blur-xl transition-all duration-300 flex flex-col justify-between space-y-4"
               >
+                {/* Delete confirm overlay */}
+                {confirmDeleteId === persona.id && (
+                  <div className="absolute inset-0 z-20 rounded-3xl bg-[#0a0d18]/96 backdrop-blur-sm flex flex-col items-center justify-center gap-4 p-5 border border-rose-500/40">
+                    <Trash2 className="w-8 h-8 text-rose-400" />
+                    <div className="text-center space-y-1">
+                      <p className="text-sm font-bold text-white">Delete {persona.name}?</p>
+                      <p className="text-xs text-slate-400">This cannot be undone. All their chat history will be removed.</p>
+                    </div>
+                    <div className="flex gap-3 w-full">
+                      <button
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold transition flex items-center justify-center gap-1"
+                      >
+                        <X className="w-3.5 h-3.5" /> Cancel
+                      </button>
+                      <button
+                        onClick={() => {
+                          deletePersona(persona.id);
+                          setConfirmDeleteId(null);
+                        }}
+                        className="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition flex items-center justify-center gap-1 shadow-md shadow-rose-600/30"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Top right action buttons (delete + edit) */}
+                <div className="absolute top-3 right-3 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                  <Link
+                    href={`/personas/${persona.id}/edit`}
+                    className="p-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-slate-400 hover:text-indigo-300 transition"
+                    title="Edit persona"
+                  >
+                    <Edit2 className="w-3 h-3" />
+                  </Link>
+                  <button
+                    onClick={() => setConfirmDeleteId(persona.id)}
+                    className="p-1.5 rounded-lg bg-slate-800/90 hover:bg-rose-500/20 border border-slate-700/80 hover:border-rose-500/40 text-slate-400 hover:text-rose-400 transition"
+                    title="Delete persona"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
                 {/* Header row: Avatar + Name + Relationship */}
                 <div className="flex items-start gap-3.5">
                   <div

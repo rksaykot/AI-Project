@@ -86,7 +86,8 @@ export function CallOverlayModal() {
   const isSpeakerMutedRef = useRef(false);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const accumulatedRef = useRef(""); // words captured so far in this user turn
+  const accumulatedRef = useRef(""); // isFinal words for this user turn
+  const latestSpeechRef = useRef(""); // latest full text (interim + final) for silence timer
   const isRecognitionRunningRef = useRef(false);
 
   /* Keep refs in sync */
@@ -127,6 +128,7 @@ export function CallOverlayModal() {
     setReplyDraft("");
     setInterruptFired(false);
     accumulatedRef.current = "";
+    latestSpeechRef.current = "";
   }, [activeOverlay?.id]);
 
   /* ─── Call timer ─────────────────────────────────────────── */
@@ -198,7 +200,11 @@ export function CallOverlayModal() {
           }
         }
 
+        // Always track the FULL latest speech (interim + final) so the
+        // silence timer can send even if isFinal hasn't fired yet
         const full = (accumulatedRef.current + " " + interim).trim();
+        latestSpeechRef.current = full;
+
         if (full) {
           setUserInterimText(full);
           setPhaseSync("user_speaking");
@@ -206,9 +212,12 @@ export function CallOverlayModal() {
           // Restart silence debounce: 1.2 s of silence → send
           clearSilenceTimer();
           silenceTimerRef.current = setTimeout(() => {
-            const toSend = accumulatedRef.current.trim();
+            // Use latestSpeechRef so we capture interim text even if
+            // isFinal hasn't fired (the most common failure case)
+            const toSend = latestSpeechRef.current.trim();
             if (toSend) {
               accumulatedRef.current = "";
+              latestSpeechRef.current = "";
               setUserFinalText(toSend);
               setUserInterimText("");
               dispatchReply(toSend);
@@ -319,25 +328,52 @@ export function CallOverlayModal() {
   }, [persona, sendMessageToPersona, startMic, stopMic]);
 
   /* ═══════════════════════════════════════════════════════════
-     CALL ACCEPT
+     CALL ACCEPT — generates a real AI greeting from Gemini,
+     then opens the mic for hands-free conversation.
   ═══════════════════════════════════════════════════════════ */
-  const handleAcceptCall = useCallback(() => {
+  const handleAcceptCall = useCallback(async () => {
     stopRingtone();
-    const greeting = aiText || activeOverlay?.messageText || "";
-    setAiText(greeting);
-    setPhaseSync("ai_speaking");
+    setPhaseSync("ai_thinking");
 
-    speakPersonaResponse({
-      text: greeting,
-      persona: persona!,
-      autoSpeakEnabled: true,
-      onStart: () => setPhaseSync("ai_speaking"),
-      onEnd: () => {
-        setPhaseSync("listening");
-        if (!isMicMutedRef.current) startMic();
-      },
-    });
-  }, [aiText, activeOverlay?.messageText, persona, startMic]);
+    try {
+      // Ask Gemini to produce a real call-opening greeting
+      const result = await sendMessageToPersona(
+        persona!.id,
+        "__call_start__",   // special sentinel processed by persona prompt
+        { viaVoice: true }
+      );
+      const greeting = result.replyText;
+      setAiText(greeting);
+      setPhaseSync("ai_speaking");
+
+      await speakPersonaResponse({
+        text: greeting,
+        persona: persona!,
+        autoSpeakEnabled: true,
+        onStart: () => setPhaseSync("ai_speaking"),
+        onEnd: () => {
+          setPhaseSync("listening");
+          if (!isMicMutedRef.current) startMic();
+        },
+      });
+    } catch {
+      // Fallback: speak the original callout text, then open mic
+      const fallback = activeOverlay?.messageText ?? `Hey! It's ${persona?.name}.`;
+      setAiText(fallback);
+      setPhaseSync("ai_speaking");
+
+      await speakPersonaResponse({
+        text: fallback,
+        persona: persona!,
+        autoSpeakEnabled: true,
+        onStart: () => setPhaseSync("ai_speaking"),
+        onEnd: () => {
+          setPhaseSync("listening");
+          if (!isMicMutedRef.current) startMic();
+        },
+      });
+    }
+  }, [activeOverlay?.messageText, persona, sendMessageToPersona, startMic]);
 
   /* ═══════════════════════════════════════════════════════════
      CALL END / DECLINE

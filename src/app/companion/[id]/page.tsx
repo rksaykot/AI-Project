@@ -93,16 +93,12 @@ export default function LiveCompanionStagePage() {
   const personaSessions = chatSessions.filter((s) => s.personaId === persona?.id);
   const currentMessages = React.useMemo(() => {
     if (!persona) return [];
-    if (!activeSessionId) {
-      return allPersonaMessages;
-    }
-    const matched = allPersonaMessages.filter((m) => m.sessionId === activeSessionId);
-    // Fallback: If legacy messages lack sessionId and there is only 1 session, display them
-    if (matched.length === 0 && personaSessions.length === 1 && personaSessions[0]?.id === activeSessionId) {
-      return allPersonaMessages;
-    }
-    return matched;
-  }, [persona, allPersonaMessages, activeSessionId, personaSessions]);
+    // No sessions at all → show nothing (welcome/empty state)
+    if (personaSessions.length === 0) return [];
+    // No active session selected yet → empty until one is selected or created
+    if (!activeSessionId) return [];
+    return allPersonaMessages.filter((m) => m.sessionId === activeSessionId);
+  }, [persona, allPersonaMessages, activeSessionId, personaSessions.length]);
 
   // Only scroll inner message container when new messages arrive; NEVER scroll or jump window on mount
   useEffect(() => {
@@ -118,9 +114,17 @@ export default function LiveCompanionStagePage() {
     }
   }, [currentMessages.length, isAiThinking]);
 
-  // Only select existing session if none is active; DO NOT auto-create empty sessions on mount
+  // Session selection: pick existing session, or clear if deleted
   useEffect(() => {
-    if (persona && !activeSessionId && personaSessions.length > 0) {
+    if (!persona) return;
+    if (personaSessions.length === 0) {
+      // All sessions deleted → clear activeSessionId so welcome state shows
+      if (activeSessionId) setActiveSessionId(null);
+      return;
+    }
+    // If active session no longer exists for this persona, switch to the first one
+    const activeExists = personaSessions.some((s) => s.id === activeSessionId);
+    if (!activeExists) {
       setActiveSessionId(personaSessions[0].id);
     }
   }, [persona?.id, personaSessions.length, activeSessionId, setActiveSessionId]);
