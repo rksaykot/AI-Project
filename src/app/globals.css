@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+:root {
+  --background: #070910;
+  --foreground: #f1f5f9;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes breatheSleep {
+  0%, 100% {
+    transform: translateY(10px) scale(0.95);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translateY(14px) scale(0.98);
+    opacity: 0.92;
+  }
+}
+
+@keyframes wakeStand {
+  0% {
+    transform: translateY(18px) scale(0.92);
+    opacity: 0.75;
+  }
+  60% {
+    transform: translateY(-6px) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0px) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes speakPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes ringPulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 4s ease-in-out infinite;
+}
+
+.animate-breathe-sleep {
+  animation: breatheSleep 3.8s ease-in-out infinite;
+}
+
+.animate-wake-stand {
+  animation: wakeStand 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-speak-pulse {
+  animation: speakPulse 0.9s ease-in-out infinite;
+}
+
+.animate-ring-pulse {
+  animation: ringPulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
