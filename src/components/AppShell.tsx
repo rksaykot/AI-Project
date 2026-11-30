@@ -8,6 +8,7 @@ import {
   Bell,
   Bot,
   Brain,
+  Compass,
   Cpu,
   Database,
   Home,
@@ -23,8 +24,8 @@ import {
 import { useCompanion } from "@/context/CompanionContext";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Overview", icon: Home },
   { href: "/companion/maya", label: "Live Chat", icon: MessageSquare },
+  { href: "/", label: "Discover", icon: Compass },
   { href: "/personas/new", label: "Persona Studio", icon: PlusCircle },
   { href: "/reminders", label: "Reminders & Alerts", icon: Bell },
   { href: "/memory", label: "Long-Term Memory", icon: Brain },
@@ -209,8 +210,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* MOBILE BOTTOM NAVIGATION BAR (Refined Floating Cyber Glass Dock) */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-white/[0.08] bg-[#070914]/95 backdrop-blur-2xl px-3 py-2 flex items-center justify-around shadow-2xl">
         {[
-          { href: "/", label: "Home", icon: Home },
           { href: "/companion/maya", label: "Live Chat", icon: MessageSquare },
+          { href: "/", label: "Discover", icon: Compass },
           { href: "/personas/new", label: "Studio", icon: PlusCircle },
           { href: "/reminders", label: "Remind", icon: Bell },
           { href: "/settings", label: "Settings", icon: Settings },

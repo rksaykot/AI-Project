@@ -254,10 +254,18 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
         if (res.ok) {
           const msgs: ChatMessage[] = await res.json();
           if (Array.isArray(msgs) && msgs.length > 0) {
-            setMessagesByPersona((prev) => ({
-              ...prev,
-              [activePersonaId]: msgs,
-            }));
+            setMessagesByPersona((prev) => {
+              const existing = prev[activePersonaId] || [];
+              const merged = msgs.map((m) => {
+                if (m.sessionId) return m;
+                const match = existing.find((e) => e.id === m.id);
+                return match?.sessionId ? { ...m, sessionId: match.sessionId } : m;
+              });
+              return {
+                ...prev,
+                [activePersonaId]: merged,
+              };
+            });
           }
         }
       } catch {}
@@ -285,12 +293,7 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
       if (sess) {
         setChatSessions(JSON.parse(sess));
       } else {
-        const defaultSess: ChatSession[] = [
-          { id: "sess-maya-1", personaId: "maya", title: "General Workspace & Tasks", createdAt: "Today", updatedAt: "Today" },
-          { id: "sess-mom-1", personaId: "mom", title: "Daily Health & Care Notes", createdAt: "Today", updatedAt: "Today" },
-          { id: "sess-bro-1", personaId: "brother", title: "Coding Sprint & Workout Plan", createdAt: "Today", updatedAt: "Today" },
-        ];
-        setChatSessions(defaultSess);
+        setChatSessions([]);
       }
     } catch (e) {
       console.warn("Could not parse saved storage, using defaults", e);
@@ -478,14 +481,15 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
         personas.find((p) => p.id === personaId) ?? personas[0];
       const now = formatTimeNow();
 
-      // Ensure active session exists and is auto-titled
+      // Ensure active session exists and is auto-titled upon first user message
       let currentSessionId = activeSessionId;
-      if (!currentSessionId) {
-        currentSessionId = `sess-${Date.now()}`;
+      const sessionExists = chatSessions.some((s) => s.id === currentSessionId);
+      if (!currentSessionId || !sessionExists) {
+        currentSessionId = currentSessionId || `sess-${Date.now()}`;
         const newSession: ChatSession = {
           id: currentSessionId,
           personaId,
-          title: text.length > 32 ? `${text.slice(0, 32)}...` : text,
+          title: text.length > 36 ? `${text.slice(0, 36)}...` : text,
           createdAt: "Today",
           updatedAt: "Just now",
         };
@@ -494,10 +498,11 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
       } else {
         setChatSessions((prev) =>
           prev.map((s) =>
-            s.id === currentSessionId && (s.title === "New Conversation" || s.title.startsWith("New Chat"))
+            s.id === currentSessionId &&
+            (s.title === "New Conversation" || s.title === "New Chat" || s.title.startsWith("New Chat"))
               ? {
                   ...s,
-                  title: text.length > 32 ? `${text.slice(0, 32)}...` : text,
+                  title: text.length > 36 ? `${text.slice(0, 36)}...` : text,
                   updatedAt: "Just now",
                 }
               : s

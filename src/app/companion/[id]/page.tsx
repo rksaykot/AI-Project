@@ -83,29 +83,47 @@ export default function LiveCompanionStagePage() {
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const isInitialMount = useRef(true);
 
   // All messages for this persona
   const allPersonaMessages = persona ? messagesByPersona[persona.id] ?? [] : [];
 
   // Filter messages for current active session
-  // If no activeSessionId, fallback to messages without sessionId or all if 1 session
   const personaSessions = chatSessions.filter((s) => s.personaId === persona?.id);
-  const currentMessages = activeSessionId
-    ? allPersonaMessages.filter((m) => m.sessionId === activeSessionId)
-    : allPersonaMessages;
+  const currentMessages = React.useMemo(() => {
+    if (!persona) return [];
+    if (!activeSessionId) {
+      return allPersonaMessages;
+    }
+    const matched = allPersonaMessages.filter((m) => m.sessionId === activeSessionId);
+    // Fallback: If legacy messages lack sessionId and there is only 1 session, display them
+    if (matched.length === 0 && personaSessions.length === 1 && personaSessions[0]?.id === activeSessionId) {
+      return allPersonaMessages;
+    }
+    return matched;
+  }, [persona, allPersonaMessages, activeSessionId, personaSessions]);
 
+  // Only scroll inner message container when new messages arrive; NEVER scroll or jump window on mount
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+    if (messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTo({
+        top: messagesContainerRef.current.scrollHeight,
+        behavior: "smooth",
+      });
+    }
   }, [currentMessages.length, isAiThinking]);
 
-  // If no session exists for this persona, create one
+  // Only select existing session if none is active; DO NOT auto-create empty sessions on mount
   useEffect(() => {
-    if (persona && personaSessions.length === 0) {
-      createNewChatSession(persona.id, "General Conversation");
-    } else if (persona && !activeSessionId && personaSessions.length > 0) {
+    if (persona && !activeSessionId && personaSessions.length > 0) {
       setActiveSessionId(personaSessions[0].id);
     }
-  }, [persona?.id, personaSessions.length, activeSessionId, createNewChatSession, setActiveSessionId]);
+  }, [persona?.id, personaSessions.length, activeSessionId, setActiveSessionId]);
 
   const handleWakeUp = React.useCallback(() => {
     if (!persona) return;
@@ -178,9 +196,9 @@ export default function LiveCompanionStagePage() {
     );
   }
 
-  // Quick 1-click New Chat action
+  // Quick 1-click New Chat action (Prepares fresh session without creating empty phantom threads)
   const handleStartNewChat = () => {
-    const newId = createNewChatSession(persona.id, "New Chat");
+    const newId = `sess-${Date.now()}`;
     setActiveSessionId(newId);
     setInputText("");
     setIsSidebarOpen(false);
@@ -411,13 +429,13 @@ export default function LiveCompanionStagePage() {
 
       {/* 2. MAIN CHAT CONTAINER (Full Width & Clean) */}
       <div className="flex-1 flex flex-col h-full overflow-hidden">
-        {/* TOP MINIMAL APP BAR (Gemini Style) */}
-        <header className="h-14 px-4 md:px-6 border-b border-white/10 bg-[#080b16]/90 backdrop-blur-xl flex items-center justify-between shrink-0 z-20">
+        {/* TOP MINIMAL APP BAR (Gemini Style - Sticky Top) */}
+        <header className="sticky top-0 h-14 px-3 sm:px-6 border-b border-white/10 bg-[#080b16]/95 backdrop-blur-xl flex items-center justify-between shrink-0 z-30">
           {/* Left: Menu Toggle & Persona Dropdown Selector */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <button
               onClick={() => setIsSidebarOpen(true)}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition"
+              className="p-2 rounded-xl text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition"
               title="Open Chat History & Sessions"
             >
               <Menu className="w-5 h-5" />
@@ -494,15 +512,15 @@ export default function LiveCompanionStagePage() {
           </div>
 
           {/* Right: Quick Action Controls */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {/* Instant New Chat Button (1-Click) */}
             <button
               onClick={handleStartNewChat}
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition transform active:scale-95"
+              className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition transform active:scale-95"
               title="Start a fresh conversation"
             >
               <SquarePen className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">New Chat</span>
+              <span className="text-xs font-semibold">New Chat</span>
             </button>
 
             {/* Simulate Call Button */}
@@ -551,7 +569,10 @@ export default function LiveCompanionStagePage() {
         </header>
 
         {/* 3. DIALOGUE MESSAGE STREAM (Full Screen Clean Experience) */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-4 md:p-6 space-y-5 max-w-4xl w-full mx-auto">
+        <div
+          ref={messagesContainerRef}
+          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-5 max-w-4xl w-full mx-auto"
+        >
           {/* Wake Phrase Detection Banner */}
           {wakePhraseDetected && (
             <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-500/20 via-orange-500/20 to-indigo-500/20 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between shadow-lg animate-bounce">
