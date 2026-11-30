@@ -54,10 +54,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="hidden md:flex md:w-64 lg:w-72 md:flex-col md:fixed md:inset-y-0 border-r border-white/10 bg-[#080b16]/95 backdrop-blur-2xl z-30 shadow-2xl shadow-black/80">
         {/* Brand Header */}
         <div className="p-5 border-b border-white/10 flex items-center gap-3 bg-gradient-to-r from-indigo-950/20 to-transparent">
-          <div className="relative w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-cyan-400 p-0.5 shadow-lg shadow-indigo-600/30 flex items-center justify-center">
-            <div className="w-full h-full bg-[#080b16] rounded-[14px] flex items-center justify-center">
-              <Bot className="w-5 h-5 text-indigo-400" />
-            </div>
+          <div className="w-9 h-9 rounded-xl overflow-hidden shrink-0 shadow-md">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/app-icon.png"
+              alt="My Personal AI"
+              className="w-full h-full object-cover"
+            />
           </div>
           <div>
             <div className="flex items-center gap-1.5">
@@ -152,8 +155,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {!isCompanionChat && (
           <header className="sticky top-0 z-20 h-14 px-4 md:px-8 border-b border-white/[0.08] bg-[#070913]/90 backdrop-blur-xl flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-cyan-400 flex items-center justify-center text-white shadow-md shadow-indigo-600/20">
-                <Bot className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-xl overflow-hidden shrink-0 shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/app-icon.png"
+                  alt="My Personal AI"
+                  className="w-full h-full object-cover"
+                />
               </div>
               <div>
                 <span className="font-bold text-sm text-white tracking-tight">My Personal AI</span>

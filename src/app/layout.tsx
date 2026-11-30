@@ -18,9 +18,50 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://ai-assistant-by-rk.vercel.app"),
   title: "My Personal AI — Live AI Companion & Personal Secretary",
   description:
     "Create custom human-like AI personas, wake them by name, talk via voice or text, and manage proactive reminders.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/favicon-32x32.png", type: "image/png", sizes: "32x32" },
+      { url: "/app-icon.png", type: "image/png", sizes: "512x512" },
+    ],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
+  openGraph: {
+    title: "My Personal AI — Live AI Companion & Personal Secretary",
+    description:
+      "Create custom human-like AI personas, wake them by name, talk via voice or text, and manage proactive reminders.",
+    url: "https://ai-assistant-by-rk.vercel.app",
+    siteName: "My Personal AI",
+    images: [
+      {
+        url: "/app-icon.png",
+        width: 512,
+        height: 512,
+        alt: "My Personal AI App Icon",
+      },
+      {
+        url: "/og-card.png",
+        width: 1200,
+        height: 630,
+        alt: "My Personal AI Preview Banner",
+      },
+    ],
+    locale: "en_US",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "My Personal AI — Live AI Companion & Personal Secretary",
+    description:
+      "Create custom human-like AI personas, wake them by name, talk via voice or text, and manage proactive reminders.",
+    images: ["/app-icon.png"],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

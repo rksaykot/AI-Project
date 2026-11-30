@@ -565,11 +565,9 @@ export default function LiveCompanionStagePage() {
           {/* EMPTY STATE: GEMINI STYLE GREETING & SUGGESTION CARDS */}
           {currentMessages.length === 0 ? (
             <div className="min-h-[70vh] flex flex-col items-center justify-center text-center p-4 space-y-6">
-              {/* Center Holographic Mini Orb */}
+              {/* Center Persona Avatar (Single clean border) */}
               <div className="relative flex items-center justify-center">
-                <div className="w-20 h-20 rounded-full border border-dashed border-cyan-400/40 animate-[spin_10s_linear_infinite]" />
-                <div className="absolute w-16 h-16 rounded-full border border-indigo-500/40 animate-[spin_6s_linear_infinite_reverse]" />
-                <div className="absolute w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-600/40">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-600 border border-white/20 flex items-center justify-center shadow-xl shadow-indigo-600/30">
                   <Bot className="w-7 h-7 text-white" />
                 </div>
               </div>

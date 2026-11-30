@@ -158,53 +158,37 @@ export function CharacterStage({
 
       {/* Main Holographic Centerpiece */}
       <div className="relative z-10 my-auto flex flex-col items-center justify-center py-6 w-full">
-        {/* Outer Orbital Gyroscope Ring 1 */}
+        {/* Soft Ambient Glow (Zero borders) */}
         <div
-          className={`absolute w-64 h-64 rounded-full border border-dashed transition-all duration-1000 ${isSleeping
-              ? "border-indigo-500/15 animate-spin [animation-duration:45s]"
+          className={`absolute w-56 h-56 rounded-full blur-3xl transition-opacity duration-700 pointer-events-none ${
+            isSleeping
+              ? "opacity-15 bg-indigo-600/25"
               : isSpeaking
-                ? "border-purple-400/40 animate-spin [animation-duration:12s] scale-105"
-                : isListening
-                  ? "border-cyan-400/50 animate-spin [animation-duration:8s] scale-102"
-                  : "border-indigo-400/25 animate-spin [animation-duration:25s]"
-            }`}
+              ? "opacity-35 bg-purple-600/35"
+              : "opacity-25 bg-cyan-600/30"
+          }`}
         />
 
-        {/* Outer Orbital Gyroscope Ring 2 (Counter-rotating) */}
+        {/* Central Neural Core: Clean Single Border */}
         <div
-          className={`absolute w-52 h-52 rounded-full border border-indigo-500/20 transition-all duration-1000 ${isSleeping
-              ? "opacity-20 animate-spin [animation-duration:60s] [animation-direction:reverse]"
-              : "opacity-60 animate-spin [animation-duration:18s] [animation-direction:reverse]"
-            }`}
-        />
-
-        {/* Listening Soundwave Radar Waves */}
-        {isListening && (
-          <>
-            <div className="absolute w-72 h-72 rounded-full border border-cyan-400/30 animate-ping opacity-40 pointer-events-none" />
-            <div className="absolute w-84 h-84 rounded-full border border-cyan-400/20 animate-ping opacity-25 pointer-events-none [animation-delay:300ms]" />
-          </>
-        )}
-
-        {/* Central Holographic Sphere / Neural Core */}
-        <div
-          className={`relative w-36 h-36 rounded-full flex items-center justify-center transition-all duration-700 ${isSleeping
-              ? "scale-90 opacity-60 shadow-[0_0_30px_rgba(99,102,241,0.25)]"
+          className={`relative w-36 h-36 rounded-full flex items-center justify-center transition-all duration-700 ${
+            isSleeping
+              ? "scale-90 opacity-70 shadow-lg shadow-indigo-600/20"
               : isSpeaking
-                ? "scale-105 shadow-[0_0_60px_rgba(168,85,247,0.6)]"
-                : isListening
-                  ? "scale-102 shadow-[0_0_55px_rgba(6,182,212,0.5)]"
-                  : "scale-100 shadow-[0_0_45px_rgba(99,102,241,0.4)]"
-            }`}
+              ? "scale-105 shadow-2xl shadow-purple-600/40"
+              : isListening
+              ? "scale-102 shadow-2xl shadow-cyan-600/40"
+              : "scale-100 shadow-xl shadow-indigo-600/30"
+          }`}
           style={{
             background: isSleeping
               ? "radial-gradient(circle at 35% 35%, #1e1b4b 0%, #090919 75%, #020208 100%)"
               : `radial-gradient(circle at 35% 35%, ${emotionInfo.color}35 0%, #0d1222 65%, #030611 100%)`,
-            border: `2px solid ${isSleeping ? "rgba(99,102,241,0.3)" : emotionInfo.color}`,
+            border: `1.5px solid ${isSleeping ? "rgba(255,255,255,0.15)" : emotionInfo.color}`,
           }}
         >
-          {/* Inner Quantum Optics & Waveform Matrix */}
-          <div className="absolute inset-2 rounded-full border border-white/10 flex items-center justify-center overflow-hidden">
+          {/* Inner Optics & Waveform Matrix (No extra inner border) */}
+          <div className="absolute inset-0 rounded-full flex items-center justify-center overflow-hidden">
             {/* Hologram Scanlines */}
             <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,transparent,transparent_3px,rgba(255,255,255,0.04)_4px)] pointer-events-none" />
 

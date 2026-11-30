@@ -631,26 +631,23 @@ export function PersonaForm({ initialData, isEdit = false }: PersonaFormProps) {
               </span>
             </div>
 
-            {/* Gyroscopic Hologram Stage */}
+            {/* Hologram Stage: Clean Single Border */}
             <div className="relative my-4 flex items-center justify-center">
-              <div className="relative w-36 h-36 flex items-center justify-center">
-                <div className="absolute inset-0 rounded-full border border-dashed border-cyan-400/40 animate-[spin_16s_linear_infinite]" />
-                <div className="absolute inset-2 rounded-full border border-indigo-500/40 animate-[spin_10s_linear_infinite_reverse]" />
-                <div
-                  className={`absolute inset-4 rounded-full bg-gradient-to-tr ${selectedAvatar.gradient} opacity-25 blur-xl`}
-                />
+              {/* Soft ambient blur (zero border) */}
+              <div
+                className={`absolute w-32 h-32 rounded-full bg-gradient-to-tr ${selectedAvatar.gradient} opacity-25 blur-2xl pointer-events-none`}
+              />
 
-                {/* Core Avatar Sphere */}
-                <div className="relative w-22 h-22 rounded-2xl bg-[#070a14]/95 border border-white/20 shadow-2xl flex flex-col items-center justify-center backdrop-blur-xl">
-                  <div className="relative flex items-center justify-center">
-                    <Bot className="w-9 h-9 text-cyan-300 drop-shadow-[0_0_12px_rgba(34,211,238,0.8)]" />
-                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#070a14] animate-pulse" />
-                  </div>
-                  <div className="flex items-center gap-1 mt-1.5">
-                    <span className="w-1 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                    <span className="w-1 h-3.5 rounded-full bg-indigo-400 animate-pulse delay-75" />
-                    <span className="w-1 h-2 rounded-full bg-fuchsia-400 animate-pulse delay-150" />
-                  </div>
+              {/* Core Avatar: Only ONE clean border */}
+              <div className="relative w-24 h-24 rounded-2xl bg-[#070a14]/95 border border-white/15 shadow-2xl flex flex-col items-center justify-center backdrop-blur-xl">
+                <div className="relative flex items-center justify-center">
+                  <Bot className="w-10 h-10 text-cyan-300 drop-shadow-[0_0_12px_rgba(34,211,238,0.8)]" />
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#070a14] animate-pulse" />
+                </div>
+                <div className="flex items-center gap-1 mt-1.5">
+                  <span className="w-1 h-2 rounded-full bg-cyan-400 animate-pulse" />
+                  <span className="w-1 h-3.5 rounded-full bg-indigo-400 animate-pulse delay-75" />
+                  <span className="w-1 h-2 rounded-full bg-fuchsia-400 animate-pulse delay-150" />
                 </div>
               </div>
             </div>
