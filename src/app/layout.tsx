@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AuraCompanion — Live AI Companion & Personal Secretary",
+  title: "My Personal AI — Live AI Companion & Personal Secretary",
   description:
     "Create custom human-like AI personas, wake them by name, talk via voice or text, and manage proactive reminders.",
 };
@@ -27,9 +27,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
     >
-      <body className="min-h-full bg-[#070910] text-slate-100">
+      <body className="min-h-full bg-[#070910] text-slate-100" suppressHydrationWarning>
         <CompanionProvider>
           <ProactiveWatcher />
           <Suspense fallback={<div className="min-h-screen bg-[#070910]" />}>

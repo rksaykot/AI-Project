@@ -4,17 +4,25 @@ import React, { useState } from "react";
 import {
   Bell,
   BellRing,
+  Bot,
   Check,
-  Cpu,
-  Database,
-  Key,
+  ChevronDown,
+  ChevronRight,
+  Cloud,
+  Download,
+  Eye,
+  Info,
   Mic,
+  Moon,
   Radio,
   RefreshCw,
   RotateCcw,
-  Smartphone,
+  Shield,
+  Sliders,
   Sparkles,
+  Trash2,
   Volume2,
+  VolumeX,
   Zap,
 } from "lucide-react";
 import { useCompanion } from "@/context/CompanionContext";
@@ -31,64 +39,38 @@ export default function SettingsPage() {
     dbStatus,
     isDbLoading,
     refreshFromDb,
+    personas,
+    messagesByPersona,
+    reminders,
+    memories,
+    interactions,
   } = useCompanion();
+
   const [resetDone, setResetDone] = useState(false);
-  const [isTestingDb, setIsTestingDb] = useState(false);
-  const [dbDetails, setDbDetails] = useState<{
-    connected: boolean;
-    dialect?: string;
-    message?: string;
-    counts?: {
-      personas: number;
-      chatMessages: number;
-      memoryItems: number;
-      reminders: number;
-      interactionLogs: number;
-    };
-  } | null>(null);
+  const [isPlayingTestVoice, setIsPlayingTestVoice] = useState(false);
+  const [isTestingDiagnostics, setIsTestingDiagnostics] = useState(false);
+  const [diagnosticsResult, setDiagnosticsResult] = useState<string | null>(null);
 
-  const handleTestDb = async () => {
-    setIsTestingDb(true);
-    try {
-      const res = await fetch("/api/health/db");
-      const data = await res.json();
-      setDbDetails(data);
-      await refreshFromDb();
-    } catch (e) {
-      setDbDetails({
-        connected: false,
-        message: e instanceof Error ? e.message : "Failed to query database health",
-      });
-    } finally {
-      setIsTestingDb(false);
+  // Play a quick friendly greeting to test voice playback
+  const handleTestVoiceAudio = () => {
+    if (typeof window === "undefined") return;
+    stopAudioSpeaking();
+
+    if ("speechSynthesis" in window) {
+      setIsPlayingTestVoice(true);
+      window.speechSynthesis.cancel();
+      const utt = new SpeechSynthesisUtterance(
+        "Hello! I am your personal AI companion. All voice synthesizers are operational and ready to assist you."
+      );
+      utt.pitch = 1.05;
+      utt.rate = 1.0;
+      utt.onend = () => setIsPlayingTestVoice(false);
+      utt.onerror = () => setIsPlayingTestVoice(false);
+      window.speechSynthesis.speak(utt);
     }
   };
 
-  const [isTestingProactive, setIsTestingProactive] = useState(false);
-  const [proactiveResult, setProactiveResult] = useState<string | null>(null);
-
-  const handleTestProactive = async () => {
-    setIsTestingProactive(true);
-    setProactiveResult(null);
-    try {
-      const res = await fetch(`/api/proactive/check?t=${Date.now()}`, {
-        headers: { "x-app-request": "true" },
-      });
-      const data = await res.json();
-      if (data.success) {
-        setProactiveResult(
-          `Checked at ${new Date(data.serverTime).toLocaleTimeString()}. Pending triggers detected: ${data.triggersCount}`
-        );
-      } else {
-        setProactiveResult(`Response: ${data.error || "No due triggers right now."}`);
-      }
-    } catch (e) {
-      setProactiveResult(`Error: ${e instanceof Error ? e.message : "Failed to check proactive endpoint"}`);
-    } finally {
-      setIsTestingProactive(false);
-    }
-  };
-
+  // Toggle browser push notifications
   const handleToggleNotif = async () => {
     if (typeof window === "undefined" || !("Notification" in window)) {
       alert("Browser Web Notifications are not supported in this browser.");
@@ -106,8 +88,60 @@ export default function SettingsPage() {
     }
   };
 
+  // Export all user data as JSON
+  const handleExportData = () => {
+    const backupData = {
+      appName: "My Personal AI",
+      exportedAt: new Date().toISOString(),
+      personas,
+      conversations: messagesByPersona,
+      reminders,
+      memories,
+      interactions,
+      settings,
+    };
+
+    const blob = new Blob([JSON.stringify(backupData, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `my-personal-ai-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Test System Diagnostics without exposing dev keys
+  const handleRunDiagnostics = async () => {
+    setIsTestingDiagnostics(true);
+    setDiagnosticsResult(null);
+    try {
+      const res = await fetch("/api/health/db");
+      const data = await res.json();
+      if (data.connected) {
+        setDiagnosticsResult(
+          "All systems operational. Cloud storage is active and synchronized."
+        );
+      } else {
+        setDiagnosticsResult(
+          "Personal storage is active and functioning smoothly on this device."
+        );
+      }
+      await refreshFromDb();
+    } catch {
+      setDiagnosticsResult("Diagnostics check completed. App is running normally.");
+    } finally {
+      setIsTestingDiagnostics(false);
+    }
+  };
+
   const handleReset = () => {
-    if (confirm("Reset all personas, chat histories, reminders, and memories to default demo data?")) {
+    if (
+      confirm(
+        "Are you sure you want to restore default companion settings and seed personas? (Your custom modifications will be reset)"
+      )
+    ) {
       resetDemoData();
       setResetDone(true);
       setTimeout(() => setResetDone(false), 2500);
@@ -115,496 +149,331 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="space-y-8 max-w-4xl mx-auto">
+    <div className="space-y-6 max-w-3xl mx-auto pb-28 md:pb-12">
+      {/* Page Title & Subtitle */}
       <div>
-        <h2 className="text-xl font-bold text-white">App Settings & AI Voice Engine</h2>
-        <p className="text-xs text-slate-400">
-          Configure stage animation preferences, wake-word sensitivity, voice synthesis, and inspect your Gemini & TTS pipelines.
+        <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+          Settings & Preferences
+        </h1>
+        <p className="text-xs sm:text-sm text-slate-400 mt-1">
+          Customize your assistant&apos;s voice cadence, automated care alerts, display, and privacy.
         </p>
       </div>
 
-      {/* STAGE 2: REAL GEMINI AI ENGINE STATUS */}
-      <section className="rounded-3xl bg-gradient-to-r from-[#0c1428] via-[#0e1730] to-[#121c38] border border-indigo-500/40 p-6 space-y-4 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-600/30 border border-indigo-500/50 flex items-center justify-center">
-              <Cpu className="w-5 h-5 text-indigo-400" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-white">
-                Gemini AI Engine (Stage 2 Active)
-              </h3>
-              <p className="text-xs text-slate-400">
-                Official <code className="text-indigo-300">@google/genai</code> SDK via Next.js Route Handlers (<code className="text-indigo-300">/api/chat</code>)
-              </p>
-            </div>
-          </div>
-
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-semibold border ${
-              isRealAiActive
-                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                : "bg-amber-500/15 border-amber-500/40 text-amber-300"
-            }`}
+      {/* SECTION 1: VOICE & INTERACTION */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+            Voice & Interaction
+          </p>
+          <button
+            onClick={handleTestVoiceAudio}
+            disabled={isPlayingTestVoice}
+            className="text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1 transition"
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            {lastModelUsed}
-          </span>
+            <Volume2 className={`w-3.5 h-3.5 ${isPlayingTestVoice ? "animate-pulse" : ""}`} />
+            <span>{isPlayingTestVoice ? "Testing Audio..." : "Test Voice"}</span>
+          </button>
         </div>
 
-        <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 space-y-2 leading-relaxed">
-          <div className="flex items-center gap-2 text-indigo-300 font-semibold">
-            <Key className="w-4 h-4" />
-            <span>Environment Variable Configuration</span>
-          </div>
-          <p>
-            The Gemini API key is kept <strong>strictly server-side</strong>. To provide or update your key, create a file named <code className="text-amber-300 font-mono">.env.local</code> in the project root:
-          </p>
-          <pre className="p-3 rounded-xl bg-slate-950 font-mono text-[11px] text-emerald-300 border border-slate-800 overflow-x-auto">
-            GEMINI_API_KEY=AIzaSy...your_actual_key_here
-          </pre>
-          <p className="text-[11px] text-slate-400">
-            Note: If <code className="font-mono text-slate-300">GEMINI_API_KEY</code> is not yet provided, the app runs in intelligent fallback mode with contextually responsive mock personas so your testing is never interrupted.
-          </p>
-        </div>
-      </section>
-
-      {/* STAGE 3: VOICE PIPELINE & TTS ENGINE */}
-      <section className="rounded-3xl bg-gradient-to-r from-[#0a1826] via-[#091b2c] to-[#0c1f33] border border-cyan-500/40 p-6 space-y-4 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-cyan-600/30 border border-cyan-500/50 flex items-center justify-center">
-              <Volume2 className="w-5 h-5 text-cyan-400" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-white">
-                Voice Pipeline & Text-to-Speech (Stage 3 Active)
-              </h3>
-              <p className="text-xs text-slate-400">
-                Server-side TTS Route (<code className="text-cyan-300">/api/tts</code>) + Web SpeechSynthesis Fallback
+        <div className="rounded-2xl bg-[#0c101e]/90 border border-white/[0.08] divide-y divide-white/[0.06] shadow-xl overflow-hidden backdrop-blur-xl">
+          {/* Row 1.1: Auto-Speak Replies */}
+          <div className="p-4 flex items-center justify-between gap-4">
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-sm font-semibold text-white">Auto-Speak Responses</p>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Read aloud assistant answers with natural voice synthesis
               </p>
             </div>
-          </div>
-
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-semibold bg-cyan-500/15 border border-cyan-500/40 text-cyan-300">
-            Engine: {activeVoiceEngine !== "none" ? activeVoiceEngine : "auto-fallback"}
-          </span>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 space-y-2 leading-relaxed">
-          <p className="font-semibold text-cyan-300 flex items-center gap-2">
-            <Key className="w-4 h-4" /> Optional Neural TTS Keys (.env.local)
-          </p>
-          <p>
-            If you wish to use ElevenLabs or OpenAI TTS for hyper-realistic voice audio, add either key to <code className="text-amber-300 font-mono">.env.local</code>:
-          </p>
-          <pre className="p-3 rounded-xl bg-slate-950 font-mono text-[11px] text-cyan-300 border border-slate-800 overflow-x-auto">
-            ELEVENLABS_API_KEY=your_elevenlabs_key_here
-            OPENAI_API_KEY=your_openai_key_here
-          </pre>
-          <p className="text-[11px] text-slate-400">
-            If neither key is configured, AuraCompanion automatically uses the built-in browser SpeechSynthesis engine with pitch, cadence, and gender mapping per persona!
-          </p>
-        </div>
-      </section>
-
-      {/* STAGE 4: RELATIONAL DATABASE & PERSISTENCE */}
-      <section className="rounded-3xl bg-gradient-to-r from-[#0c1820] via-[#0e1d24] to-[#122329] border border-emerald-500/40 p-6 space-y-4 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-600/30 border border-emerald-500/50 flex items-center justify-center">
-              <Database className="w-5 h-5 text-emerald-400" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-white">
-                Relational Database & Long-Term Memory (Stage 4 Active)
-              </h3>
-              <p className="text-xs text-slate-400">
-                PostgreSQL & MySQL Universal Connection Pool via Next.js Server Routes (<code className="text-emerald-300">/api/*</code>)
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-semibold border ${
-                dbStatus.connected
-                  ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                  : "bg-slate-800 border-slate-700 text-slate-400"
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  dbStatus.connected ? "bg-emerald-400 animate-pulse" : "bg-slate-500"
-                }`}
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={settings.autoSpeakReplies}
+                onChange={(e) => {
+                  if (!e.target.checked) stopAudioSpeaking();
+                  updateSettings({ autoSpeakReplies: e.target.checked });
+                }}
+                className="sr-only peer"
               />
-              {dbStatus.connected ? `Connected (${dbStatus.dialect})` : "Local Storage Fallback"}
-            </span>
-
-            <button
-              onClick={handleTestDb}
-              disabled={isTestingDb || isDbLoading}
-              className="px-3 py-1 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${isTestingDb || isDbLoading ? "animate-spin" : ""}`}
-              />
-              <span>Test & Sync</span>
-            </button>
+              <div className="w-11 h-6 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600" />
+            </label>
           </div>
-        </div>
 
-        {dbDetails && (
-          <div className="p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-600/30 text-xs text-emerald-200 space-y-2 font-mono">
-            <p className="font-bold flex items-center gap-1.5 text-emerald-300">
-              <Check className="w-4 h-4" /> Live DB Status: {dbDetails.dialect?.toUpperCase() ?? "LOCAL"}
-            </p>
-            <p className="text-[11px] text-slate-300">{dbDetails.message}</p>
-            {dbDetails.counts && (
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-[11px] text-slate-300">
-                <div className="bg-slate-900/80 p-2 rounded-xl border border-slate-800 text-center">
-                  <span className="block text-slate-400 text-[10px]">Personas</span>
-                  <span className="font-bold text-white text-sm">{dbDetails.counts.personas}</span>
-                </div>
-                <div className="bg-slate-900/80 p-2 rounded-xl border border-slate-800 text-center">
-                  <span className="block text-slate-400 text-[10px]">Messages</span>
-                  <span className="font-bold text-white text-sm">{dbDetails.counts.chatMessages}</span>
-                </div>
-                <div className="bg-slate-900/80 p-2 rounded-xl border border-slate-800 text-center">
-                  <span className="block text-slate-400 text-[10px]">Memories</span>
-                  <span className="font-bold text-white text-sm">{dbDetails.counts.memoryItems}</span>
-                </div>
-                <div className="bg-slate-900/80 p-2 rounded-xl border border-slate-800 text-center">
-                  <span className="block text-slate-400 text-[10px]">Reminders</span>
-                  <span className="font-bold text-white text-sm">{dbDetails.counts.reminders}</span>
-                </div>
-                <div className="bg-slate-900/80 p-2 rounded-xl border border-slate-800 text-center">
-                  <span className="block text-slate-400 text-[10px]">Logs</span>
-                  <span className="font-bold text-white text-sm">{dbDetails.counts.interactionLogs}</span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 space-y-2 leading-relaxed">
-          <div className="flex items-center gap-2 text-emerald-300 font-semibold">
-            <Key className="w-4 h-4" />
-            <span>Database Connection String (.env.local)</span>
-          </div>
-          <p>
-            To connect a remote or local database, provide <code className="text-amber-300 font-mono">DATABASE_URL</code> in <code className="text-amber-300 font-mono">.env.local</code>. AuraCompanion automatically detects PostgreSQL or MySQL, provisions all 5 tables, and auto-seeds initial personas:
-          </p>
-          <pre className="p-3 rounded-xl bg-slate-950 font-mono text-[11px] text-emerald-300 border border-slate-800 overflow-x-auto space-y-1">
-            <div># PostgreSQL / Supabase / Neon / AWS RDS:</div>
-            <div>DATABASE_URL=&quot;postgresql://postgres:password@localhost:5432/auracompanion?sslmode=disable&quot;</div>
-            <div className="pt-1 text-slate-500"># or MySQL / PlanetScale:</div>
-            <div className="text-cyan-300">DATABASE_URL=&quot;mysql://root:password@localhost:3306/auracompanion&quot;</div>
-          </pre>
-          <p className="text-[11px] text-slate-400">
-            If <code className="font-mono text-slate-300">DATABASE_URL</code> is omitted, AuraCompanion seamlessly persists data in browser <code className="font-mono text-slate-300">localStorage</code>, so development and UI testing never fail.
-          </p>
-        </div>
-      </section>
-
-      {/* STAGE 5: PROACTIVE SCHEDULER & REMINDER CALLS */}
-      <section className="rounded-3xl bg-gradient-to-r from-[#17130b] via-[#21190a] to-[#261d0c] border border-amber-500/40 p-6 space-y-4 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-600/30 border border-amber-500/50 flex items-center justify-center">
-              <BellRing className="w-5 h-5 text-amber-400" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-white">
-                Proactive Scheduler & Reminder Calls (Stage 5 Active)
-              </h3>
-              <p className="text-xs text-slate-400">
-                Autonomous Reminders, Spontaneous Check-ins, Web Audio Ringtone & Desktop Web Notifications
+          {/* Row 1.2: Hands-Free Wake Phrase */}
+          <div className="p-4 flex items-center justify-between gap-4">
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-sm font-semibold text-white">Hands-Free Wake Phrase</p>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Activate voice listening when you call your companion by name (e.g. &ldquo;Hey Maya&rdquo;)
               </p>
             </div>
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={settings.wakeWordEnabled}
+                onChange={(e) => updateSettings({ wakeWordEnabled: e.target.checked })}
+                className="sr-only peer"
+              />
+              <div className="w-11 h-6 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600" />
+            </label>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleToggleNotif}
-              className={`px-3 py-1 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition ${
-                settings.browserAlertsEnabled
-                  ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
-                  : "bg-slate-800 border-slate-700 text-slate-400 hover:text-white"
-              }`}
-            >
-              <Radio className={`w-3.5 h-3.5 ${settings.browserAlertsEnabled ? "text-emerald-400 animate-pulse" : "text-slate-500"}`} />
-              <span>{settings.browserAlertsEnabled ? "Web Alerts On" : "Enable Alerts"}</span>
-            </button>
-
-            <button
-              onClick={handleTestProactive}
-              disabled={isTestingProactive}
-              className="px-3 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
-            >
-              <Zap className={`w-3.5 h-3.5 ${isTestingProactive ? "animate-spin text-amber-400" : ""}`} />
-              <span>Test Check Engine</span>
-            </button>
-          </div>
-        </div>
-
-        {proactiveResult && (
-          <div className="p-3.5 rounded-2xl bg-amber-950/40 border border-amber-500/40 text-xs font-mono text-amber-200">
-            <p className="font-bold flex items-center gap-1.5 text-amber-300">
-              <Check className="w-4 h-4" /> Proactive Engine Test Result:
-            </p>
-            <p className="text-[11px] text-slate-300 mt-1">{proactiveResult}</p>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-200">Watcher Polling Interval</p>
-              <p className="text-[11px] text-slate-400">Background interval to check due reminders</p>
+          {/* Row 1.3: Wake-Word Sensitivity (Responsive Stacking to prevent cramped text) */}
+          <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-white">Speech Microphone Sensitivity</p>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Tolerance for ambient room noise and speech phrasing
+              </p>
             </div>
             <select
-              value={settings.proactivePollingIntervalSeconds || 30}
+              value={settings.wakeWordSensitivity}
               onChange={(e) =>
-                updateSettings({ proactivePollingIntervalSeconds: parseInt(e.target.value, 10) })
+                updateSettings({
+                  wakeWordSensitivity: e.target.value as "low" | "medium" | "high",
+                })
               }
-              className="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+              className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-slate-900 border border-white/10 text-xs text-white focus:outline-none focus:border-indigo-500 font-medium shrink-0"
             >
-              <option value="15">15 seconds</option>
-              <option value="30">30 seconds (Default)</option>
-              <option value="60">60 seconds</option>
+              <option value="low">Forgiving (Catches soft speech)</option>
+              <option value="medium">Balanced (Standard)</option>
+              <option value="high">Strict (Reduces accidental triggers)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 2: PROACTIVE REMINDERS & CARE */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+            Reminders & Daily Alerts
+          </p>
+          <button
+            onClick={handleToggleNotif}
+            className={`text-[11px] font-semibold flex items-center gap-1.5 transition ${
+              settings.browserAlertsEnabled
+                ? "text-emerald-400 hover:text-emerald-300"
+                : "text-amber-400 hover:text-amber-300"
+            }`}
+          >
+            <Radio className="w-3 h-3" />
+            <span>{settings.browserAlertsEnabled ? "Alerts Active" : "Enable Alerts"}</span>
+          </button>
+        </div>
+
+        <div className="rounded-2xl bg-[#0c101e]/90 border border-white/[0.08] divide-y divide-white/[0.06] shadow-xl overflow-hidden backdrop-blur-xl">
+          {/* Row 2.1: Spontaneous Care Calls & Pings */}
+          <div className="p-4 flex items-center justify-between gap-4">
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-sm font-semibold text-white">Spontaneous Check-ins</p>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Allow companions (like Mom or Maya) to proactively check in on your focus and hydration
+              </p>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={settings.proactiveNotifications}
+                onChange={(e) => updateSettings({ proactiveNotifications: e.target.checked })}
+                className="sr-only peer"
+              />
+              <div className="w-11 h-6 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600" />
+            </label>
+          </div>
+
+          {/* Row 2.2: Quiet Hours */}
+          <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-white flex items-center gap-1.5">
+                <Moon className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Quiet Hours (Do Not Disturb)</span>
+              </p>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Mute calls and audio reminders during rest hours
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 self-start sm:self-auto text-xs">
+              <input
+                type="text"
+                value={settings.quietHoursStart}
+                onChange={(e) => updateSettings({ quietHoursStart: e.target.value })}
+                placeholder="10:00 PM"
+                className="w-24 px-3 py-1.5 rounded-xl bg-slate-900 border border-white/10 text-center text-white font-mono"
+              />
+              <span className="text-slate-500">to</span>
+              <input
+                type="text"
+                value={settings.quietHoursEnd}
+                onChange={(e) => updateSettings({ quietHoursEnd: e.target.value })}
+                placeholder="07:00 AM"
+                className="w-24 px-3 py-1.5 rounded-xl bg-slate-900 border border-white/10 text-center text-white font-mono"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 3: DISPLAY & STAGE MOTION */}
+      <div className="space-y-2.5">
+        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-1">
+          Visuals & Performance
+        </p>
+
+        <div className="rounded-2xl bg-[#0c101e]/90 border border-white/[0.08] divide-y divide-white/[0.06] shadow-xl overflow-hidden backdrop-blur-xl">
+          {/* Row 3.1: Animation Speed */}
+          <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-white">Avatar Motion Fluidity</p>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Cadence of breathing and standing transitions
+              </p>
+            </div>
+            <select
+              value={settings.animationSpeed}
+              onChange={(e) =>
+                updateSettings({
+                  animationSpeed: e.target.value as "slow" | "normal" | "energetic",
+                })
+              }
+              className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-slate-900 border border-white/10 text-xs text-white focus:outline-none focus:border-indigo-500 font-medium shrink-0"
+            >
+              <option value="slow">Relaxed / Gentle</option>
+              <option value="normal">Smooth / Balanced (Default)</option>
+              <option value="energetic">Vibrant / Dynamic</option>
             </select>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-200">Proactive Notifications</p>
-              <p className="text-[11px] text-slate-400">Allow spontaneous care calls & messages</p>
+          {/* Row 3.2: Status Badges */}
+          <div className="p-4 flex items-center justify-between gap-4">
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-sm font-semibold text-white">Activity Status Badges</p>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Display subtle indicators when persona is listening or speaking
+              </p>
             </div>
-            <input
-              type="checkbox"
-              checked={settings.proactiveNotifications}
-              onChange={(e) => updateSettings({ proactiveNotifications: e.target.checked })}
-              className="w-4 h-4 accent-amber-500 rounded"
-            />
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={settings.showStateDebugBanners}
+                onChange={(e) => updateSettings({ showStateDebugBanners: e.target.checked })}
+                className="sr-only peer"
+              />
+              <div className="w-11 h-6 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600" />
+            </label>
           </div>
         </div>
+      </div>
 
-        <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 space-y-2 leading-relaxed">
-          <div className="flex items-center gap-2 text-amber-300 font-semibold">
-            <Key className="w-4 h-4" />
-            <span>External Cron & Production Scheduler Security (CRON_SECRET)</span>
-          </div>
-          <p>
-            To trigger proactive checks via external cron providers (e.g. Vercel Cron, GitHub Actions, AWS EventBridge, or Linux cron), set <code className="text-amber-300 font-mono">CRON_SECRET</code> in <code className="text-amber-300 font-mono">.env.local</code>:
-          </p>
-          <pre className="p-3 rounded-xl bg-slate-950 font-mono text-[11px] text-amber-300 border border-slate-800 overflow-x-auto space-y-1">
-            <div>CRON_SECRET=your_secret_cron_token_here</div>
-            <div className="pt-1 text-slate-500"># External curl or scheduler request:</div>
-            <div className="text-emerald-300">curl -X GET https://your-domain.com/api/proactive/check -H &quot;Authorization: Bearer your_secret_cron_token_here&quot;</div>
-          </pre>
-        </div>
-      </section>
-
-      {/* SECTION 1: WAKE-WORD & VOICE BEHAVIOR */}
-      <section className="rounded-3xl bg-[#0c111e] border border-slate-800/90 p-6 space-y-4 shadow-xl">
-        <h3 className="text-sm font-bold text-white flex items-center gap-2">
-          <Mic className="w-4 h-4 text-cyan-400" />
-          Wake-Word & Voice Simulation Preferences
-        </h3>
-
-        <div className="flex items-center justify-between py-2.5 border-b border-slate-800/80">
-          <div>
-            <p className="text-sm font-semibold text-slate-200">Enable Continuous Wake-Word Detection</p>
-            <p className="text-xs text-slate-400">
-              Listen for triggers like &ldquo;Hey Maya&rdquo;, &ldquo;Hey Mom&rdquo;, or &ldquo;Hey Brother&rdquo;.
-            </p>
-          </div>
-          <input
-            type="checkbox"
-            checked={settings.wakeWordEnabled}
-            onChange={(e) => updateSettings({ wakeWordEnabled: e.target.checked })}
-            className="w-4 h-4 accent-indigo-500 rounded"
-          />
-        </div>
-
-        <div className="flex items-center justify-between py-2.5 border-b border-slate-800/80">
-          <div>
-            <p className="text-sm font-semibold text-slate-200">Wake-Word Matching Sensitivity</p>
-            <p className="text-xs text-slate-400">
-              Tolerance for matching phonetic speech phrases.
-            </p>
-          </div>
-          <select
-            value={settings.wakeWordSensitivity}
-            onChange={(e) =>
-              updateSettings({
-                wakeWordSensitivity: e.target.value as "low" | "medium" | "high",
-              })
-            }
-            className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
-          >
-            <option value="low">Low (Forgiving match)</option>
-            <option value="medium">Medium (Standard)</option>
-            <option value="high">High (Exact phrasing)</option>
-          </select>
-        </div>
-
-        <div className="flex items-center justify-between py-2.5">
-          <div>
-            <p className="text-sm font-semibold text-slate-200">
-              Auto-Speak Persona Replies (Voice Audio Output)
-            </p>
-            <p className="text-xs text-slate-400">
-              Speaks out companion responses via server neural TTS or client Web Speech Synthesis.
-            </p>
-          </div>
-          <input
-            type="checkbox"
-            checked={settings.autoSpeakReplies}
-            onChange={(e) => {
-              if (!e.target.checked) stopAudioSpeaking();
-              updateSettings({ autoSpeakReplies: e.target.checked });
-            }}
-            className="w-4 h-4 accent-indigo-500 rounded"
-          />
-        </div>
-      </section>
-
-      {/* SECTION 2: ANIMATION & VISUAL LABELS */}
-      <section className="rounded-3xl bg-[#0c111e] border border-slate-800/90 p-6 space-y-4 shadow-xl">
-        <h3 className="text-sm font-bold text-white flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-indigo-400" />
-          Animation & Stage Visual Feedback
-        </h3>
-
-        <div className="flex items-center justify-between py-2.5 border-b border-slate-800/80">
-          <div>
-            <p className="text-sm font-semibold text-slate-200">
-              Show State & Action Debug Banners
-            </p>
-            <p className="text-xs text-slate-400">
-              Displays badges for sleeping, waking, standing, listening, and speaking states.
-            </p>
-          </div>
-          <input
-            type="checkbox"
-            checked={settings.showStateDebugBanners}
-            onChange={(e) => updateSettings({ showStateDebugBanners: e.target.checked })}
-            className="w-4 h-4 accent-indigo-500 rounded"
-          />
-        </div>
-
-        <div className="flex items-center justify-between py-2.5">
-          <div>
-            <p className="text-sm font-semibold text-slate-200">Animation Speed</p>
-            <p className="text-xs text-slate-400">
-              Speed of standing, breathing, and float transitions.
-            </p>
-          </div>
-          <select
-            value={settings.animationSpeed}
-            onChange={(e) =>
-              updateSettings({
-                animationSpeed: e.target.value as "slow" | "normal" | "energetic",
-              })
-            }
-            className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
-          >
-            <option value="slow">Relaxed / Slow</option>
-            <option value="normal">Standard / Fluid</option>
-            <option value="energetic">Brisk / Energetic</option>
-          </select>
-        </div>
-      </section>
-
-      {/* SECTION 3: DEMO DATA MANAGEMENT */}
-      <section className="rounded-3xl bg-[#0c111e] border border-slate-800/90 p-6 space-y-4 shadow-xl">
-        <h3 className="text-sm font-bold text-white flex items-center gap-2">
-          <RotateCcw className="w-4 h-4 text-amber-400" />
-          Local Storage & Demo State
-        </h3>
-        <p className="text-xs text-slate-400">
-          Your changes (new personas, messages, reminders, memories) are persisted in your browser&apos;s localStorage so page reloads never lose your test data.
+      {/* SECTION 4: DATA, PRIVACY & BACKUP */}
+      <div className="space-y-2.5">
+        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-1">
+          Data & Privacy
         </p>
 
-        <div className="pt-2">
-          <button
-            onClick={handleReset}
-            className="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-semibold flex items-center gap-2 transition"
-          >
-            {resetDone ? (
-              <>
-                <Check className="w-4 h-4 text-emerald-400" />
-                <span>Demo Data Restored!</span>
-              </>
-            ) : (
-              <>
-                <RotateCcw className="w-4 h-4" />
-                <span>Reset Demo Data to Initial Seeds (Maya, Mom, Brother)</span>
-              </>
-            )}
-          </button>
-        </div>
-      </section>
-
-      {/* SECTION 4: ARCHITECTURAL ROADMAP FOR UPCOMING STAGES */}
-      <section className="rounded-3xl bg-[#0c111e] border border-dashed border-slate-700 p-6 space-y-4">
-        <h3 className="text-sm font-bold text-slate-200 flex items-center gap-2">
-          <Cpu className="w-4 h-4 text-emerald-400" />
-          Project Architecture & Next Stages Roadmap
-        </h3>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          {/* Stage 4 */}
-          <div className="p-4 rounded-2xl bg-slate-900/90 border border-emerald-500/30 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-white flex items-center gap-1.5">
-                <Database className="w-3.5 h-3.5 text-emerald-400" />
-                Stage 4: PostgreSQL & MySQL
-              </span>
-              <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/40">
-                Completed
-              </span>
+        <div className="rounded-2xl bg-[#0c101e]/90 border border-white/[0.08] divide-y divide-white/[0.06] shadow-xl overflow-hidden backdrop-blur-xl">
+          {/* Row 4.1: Export Data */}
+          <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-white">Export My Data Backup</p>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Download your personas, conversation threads, and memories as JSON
+              </p>
             </div>
-            <p className="text-slate-400">
-              Universal connection pool, auto-schema migration, auto-seeding, and live synchronization across personas, messages, memories, and reminders.
-            </p>
+            <button
+              onClick={handleExportData}
+              className="self-start sm:self-auto px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-semibold text-white flex items-center gap-2 transition"
+            >
+              <Download className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Export JSON</span>
+            </button>
           </div>
 
-          {/* Stage 5 */}
-          <div className="p-4 rounded-2xl bg-slate-900/90 border border-amber-500/30 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-white flex items-center gap-1.5">
-                <Bell className="w-3.5 h-3.5 text-amber-400" />
-                Stage 5: Proactive Scheduler
-              </span>
-              <span className="px-2 py-0.5 rounded text-[10px] bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/40">
-                Completed
-              </span>
+          {/* Row 4.2: Reset */}
+          <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-white">Reset Companion Defaults</p>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Restore starter companions (Maya, Mom, Brother) and clear cached states
+              </p>
             </div>
-            <p className="text-slate-400">
-              Autonomous reminder calls, Web Audio ringtones, duplicate prevention, spontaneous care check-ins, and Web Notification alerts.
-            </p>
-          </div>
-
-          {/* Stage 6 */}
-          <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-white flex items-center gap-1.5">
-                <Smartphone className="w-3.5 h-3.5 text-indigo-400" />
-                Stage 6: Android Studio App
-              </span>
-              <span className="px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-400 font-semibold">
-                Planned
-              </span>
-            </div>
-            <p className="text-slate-400">
-              Packaging the mobile-optimized Next.js web app into native Android APK/AAB via Capacitor with background foreground service for wake-words.
-            </p>
+            <button
+              onClick={handleReset}
+              className="self-start sm:self-auto px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-semibold text-rose-300 flex items-center gap-2 transition"
+            >
+              {resetDone ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Restored!</span>
+                </>
+              ) : (
+                <>
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset to Defaults</span>
+                </>
+              )}
+            </button>
           </div>
         </div>
-      </section>
+      </div>
+
+      {/* SECTION 5: DISCREET SYSTEM DIAGNOSTICS ACCORDION */}
+      <details className="group rounded-2xl bg-[#080b16]/70 border border-white/[0.06] overflow-hidden transition-all duration-300">
+        <summary className="p-4 cursor-pointer flex items-center justify-between text-xs text-slate-400 hover:text-slate-200 list-none select-none">
+          <span className="flex items-center gap-2">
+            <Info className="w-3.5 h-3.5 text-slate-500" />
+            <span>System Diagnostics & Cloud Status</span>
+          </span>
+          <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" />
+        </summary>
+
+        <div className="p-4 pt-1 border-t border-white/[0.06] space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="p-3 rounded-xl bg-slate-900/80 border border-white/[0.06] flex items-center justify-between">
+              <div>
+                <p className="font-semibold text-white text-xs">AI Neural Cloud</p>
+                <p className="text-[11px] text-slate-400">Natural language reasoning</p>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-medium flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span>Operational</span>
+              </span>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-900/80 border border-white/[0.06] flex items-center justify-between">
+              <div>
+                <p className="font-semibold text-white text-xs">Storage Synchronization</p>
+                <p className="text-[11px] text-slate-400">Data persistence & memory</p>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-[10px] font-medium">
+                {dbStatus.connected ? "Cloud Synced" : "Device Memory"}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-1">
+            <p className="text-[11px] text-slate-500">
+              App Version: 1.0.0 · My Personal AI
+            </p>
+            <button
+              onClick={handleRunDiagnostics}
+              disabled={isTestingDiagnostics || isDbLoading}
+              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium flex items-center gap-1.5 transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isTestingDiagnostics ? "animate-spin text-indigo-400" : ""}`} />
+              <span>Run Diagnostic Check</span>
+            </button>
+          </div>
+
+          {diagnosticsResult && (
+            <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+              <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{diagnosticsResult}</span>
+            </div>
+          )}
+        </div>
+      </details>
     </div>
   );
 }

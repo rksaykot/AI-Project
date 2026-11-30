@@ -8,14 +8,17 @@ import {
 } from "@/types/companion";
 import { AVATAR_STYLES } from "@/data/mockCompanions";
 import {
+  Activity,
+  Bot,
+  Cpu,
   Ear,
+  Eye,
   Heart,
   Moon,
+  Radio,
   Sparkles,
   Volume2,
-  AlertCircle,
-  Smile,
-  Activity,
+  Zap,
 } from "lucide-react";
 
 interface CharacterStageProps {
@@ -23,67 +26,77 @@ interface CharacterStageProps {
   stageState: CompanionStageState;
   emotion: EmotionState;
   showDebugBanner?: boolean;
+  onWakeUp?: () => void;
+  isSpeakingAudio?: boolean;
 }
 
-const STAGE_DETAILS: Record<
+const STAGE_CONFIG: Record<
   CompanionStageState,
   {
-    title: string;
-    subtitle: string;
-    badgeBg: string;
-    badgeText: string;
-    badgeBorder: string;
+    statusLabel: string;
+    telemetry: string;
+    glowColor: string;
+    ringColor: string;
+    accentClass: string;
     icon: React.ComponentType<{ className?: string }>;
   }
 > = {
   sleeping: {
-    title: "Sleeping / Resting on Chair",
-    subtitle: "Persona is in idle rest mode. Say wake phrase or click Wake.",
-    badgeBg: "bg-slate-800/90",
-    badgeText: "text-slate-300",
-    badgeBorder: "border-slate-700",
+    statusLabel: "STANDBY // IDLE SLEEP",
+    telemetry: "Neural Activity: Low Frequency (0.8 Hz) · Power: 12%",
+    glowColor: "rgba(99, 102, 241, 0.25)",
+    ringColor: "border-indigo-500/20",
+    accentClass: "from-indigo-900/40 to-slate-900/60 text-indigo-300",
     icon: Moon,
   },
   waking_up: {
-    title: "Waking Up & Standing Up...",
-    subtitle: "Heard wake cue! Transitioning from chair to standing posture.",
-    badgeBg: "bg-amber-500/20",
-    badgeText: "text-amber-300",
-    badgeBorder: "border-amber-500/40",
-    icon: Sparkles,
+    statusLabel: "INITIALIZING // WAKING UP",
+    telemetry: "Biosync Engaged · Synapse Flare: 100% · Stance: Standing",
+    glowColor: "rgba(245, 158, 11, 0.45)",
+    ringColor: "border-amber-400/50",
+    accentClass: "from-amber-600/30 to-slate-900/60 text-amber-300",
+    icon: Zap,
   },
   standing_active: {
-    title: "Active & Standing — Ready",
-    subtitle: "Standing attentively, waiting for your instruction or message.",
-    badgeBg: "bg-emerald-500/20",
-    badgeText: "text-emerald-300",
-    badgeBorder: "border-emerald-500/40",
-    icon: Activity,
+    statusLabel: "ONLINE // ATTENTIVE",
+    telemetry: "Core Sync: Optimal · Response Latency: 14ms · Active",
+    glowColor: "rgba(16, 185, 129, 0.45)",
+    ringColor: "border-emerald-400/50",
+    accentClass: "from-emerald-600/30 to-slate-900/60 text-emerald-300",
+    icon: Bot,
   },
   listening: {
-    title: "Listening to You...",
-    subtitle: "Microphone / text input active. Attentive ear tilted forward.",
-    badgeBg: "bg-cyan-500/20",
-    badgeText: "text-cyan-300",
-    badgeBorder: "border-cyan-500/40",
+    statusLabel: "LISTENING // AUDIO RECEPTOR ACTIVE",
+    telemetry: "Speech Capture: Active · Noise Filter: -24dB",
+    glowColor: "rgba(6, 182, 212, 0.6)",
+    ringColor: "border-cyan-400/70",
+    accentClass: "from-cyan-600/30 to-slate-900/60 text-cyan-300",
     icon: Ear,
   },
   speaking: {
-    title: "Speaking Response...",
-    subtitle: "Generating voice audio waves & speaking reply message.",
-    badgeBg: "bg-indigo-500/20",
-    badgeText: "text-indigo-300",
-    badgeBorder: "border-indigo-500/40",
+    statusLabel: "TRANSMITTING // SYNTHESIZING VOICE",
+    telemetry: "Voice Spectrum: Active · Cadence: Expressive · Waveform: Dynamic",
+    glowColor: "rgba(168, 85, 247, 0.65)",
+    ringColor: "border-purple-400/70",
+    accentClass: "from-purple-600/30 to-slate-900/60 text-purple-300",
     icon: Volume2,
   },
   reacting: {
-    title: "Emotion Reacting",
-    subtitle: "Expressing facial cues, empathy, and responsive aura.",
-    badgeBg: "bg-rose-500/20",
-    badgeText: "text-rose-300",
-    badgeBorder: "border-rose-500/40",
+    statusLabel: "EMPATHY ENGINE // RESPONDING",
+    telemetry: "Affective Computing Matrix: Resonant · Empathy Level: High",
+    glowColor: "rgba(244, 63, 94, 0.55)",
+    ringColor: "border-rose-400/60",
+    accentClass: "from-rose-600/30 to-slate-900/60 text-rose-300",
     icon: Heart,
   },
+};
+
+const EMOTION_GLOWS: Record<EmotionState, { label: string; color: string; badge: string }> = {
+  neutral: { label: "Balanced", color: "#818cf8", badge: "text-indigo-300 border-indigo-500/30" },
+  happy: { label: "Radiant", color: "#34d399", badge: "text-emerald-300 border-emerald-500/30" },
+  caring: { label: "Nurturing", color: "#f472b6", badge: "text-rose-300 border-rose-500/30" },
+  surprised: { label: "Alert", color: "#fbbf24", badge: "text-amber-300 border-amber-500/30" },
+  concerned: { label: "Attentive", color: "#fb923c", badge: "text-orange-300 border-orange-500/30" },
 };
 
 export function CharacterStage({
@@ -95,239 +108,180 @@ export function CharacterStage({
   const avatarStyle =
     AVATAR_STYLES.find((a) => a.id === persona.avatarPreset) ??
     AVATAR_STYLES[0];
-  const info = STAGE_DETAILS[stageState];
-  const IconComponent = info.icon;
 
-  const isResting = stageState === "sleeping";
-  const isWaking = stageState === "waking_up";
-  const isStanding =
-    stageState === "standing_active" ||
-    stageState === "listening" ||
-    stageState === "speaking" ||
-    stageState === "reacting";
+  const config = STAGE_CONFIG[stageState];
+  const emotionInfo = EMOTION_GLOWS[emotion] || EMOTION_GLOWS.neutral;
+  const StatusIcon = config.icon;
+
+  const isSleeping = stageState === "sleeping";
   const isSpeaking = stageState === "speaking";
   const isListening = stageState === "listening";
 
   return (
-    <div className="relative rounded-3xl bg-gradient-to-b from-[#0f172a] via-[#090e1a] to-[#05070f] border border-slate-800/90 p-5 md:p-8 flex flex-col items-center justify-between min-h-[460px] overflow-hidden shadow-2xl">
-      {/* Background Ambient Aura Glow */}
+    <div className="relative rounded-3xl bg-gradient-to-b from-[#090d16] via-[#060810] to-[#030408] border border-white/10 p-5 md:p-6 flex flex-col items-center justify-between min-h-[460px] overflow-hidden shadow-2xl shadow-black/80">
+      {/* Background Holographic Gridlines & Quantum Ambient Glow */}
       <div
-        className={`pointer-events-none absolute -top-28 w-96 h-96 rounded-full blur-3xl transition-all duration-700 bg-gradient-to-br ${
-          avatarStyle.gradient
-        } ${
-          isResting
-            ? "opacity-20 scale-75"
-            : isSpeaking
-            ? "opacity-50 scale-110"
-            : "opacity-35 scale-100"
-        }`}
+        className="pointer-events-none absolute inset-0 opacity-20 bg-[linear-gradient(to_right,#1f293d15_1px,transparent_1px),linear-gradient(to_bottom,#1f293d15_1px,transparent_1px)] bg-[size:28px_28px]"
+      />
+      <div
+        className="pointer-events-none absolute -top-24 w-80 h-80 rounded-full blur-[100px] transition-all duration-700"
+        style={{
+          background: isSleeping
+            ? "radial-gradient(circle, rgba(99,102,241,0.2) 0%, transparent 70%)"
+            : `radial-gradient(circle, ${emotionInfo.color}35 0%, transparent 70%)`,
+        }}
       />
 
-      {/* Top Banner: Status & Emotion Badges */}
-      <div className="relative z-10 w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-800/60 pb-3">
+      {/* Top Telemetry Header */}
+      <div className="relative z-10 w-full flex items-center justify-between border-b border-white/10 pb-3 gap-2">
         <div className="flex items-center gap-2">
           <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${info.badgeBg} ${info.badgeText} ${info.badgeBorder}`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono font-semibold tracking-wider border bg-gradient-to-r ${config.accentClass} ${config.ringColor}`}
           >
-            <IconComponent className="w-3.5 h-3.5 animate-pulse" />
-            {info.title}
+            <StatusIcon className="w-3.5 h-3.5 animate-pulse" />
+            <span>{config.statusLabel}</span>
           </span>
-          {showDebugBanner && (
-            <span className="hidden md:inline-flex items-center gap-1 text-[11px] text-slate-400 font-mono">
-              state: <strong className="text-indigo-300">{stageState}</strong>
-            </span>
-          )}
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-slate-900/90 text-slate-300 border border-slate-700/80">
-            {emotion === "caring" ? (
-              <Heart className="w-3.5 h-3.5 text-rose-400" />
-            ) : emotion === "happy" ? (
-              <Smile className="w-3.5 h-3.5 text-amber-400" />
-            ) : emotion === "concerned" ? (
-              <AlertCircle className="w-3.5 h-3.5 text-orange-400" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-            )}
-            Emotion: <span className="capitalize font-semibold text-white">{emotion}</span>
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono border bg-slate-950/80 ${emotionInfo.badge}`}
+          >
+            <span
+              className="w-1.5 h-1.5 rounded-full animate-ping"
+              style={{ backgroundColor: emotionInfo.color }}
+            />
+            <span>{emotionInfo.label} AI</span>
           </span>
         </div>
       </div>
 
-      {/* Subtitle explanation */}
-      {showDebugBanner && (
-        <p className="relative z-10 text-xs text-slate-400 text-center mt-1">
-          {info.subtitle}
-        </p>
-      )}
+      {/* Main Holographic Centerpiece */}
+      <div className="relative z-10 my-auto flex flex-col items-center justify-center py-6 w-full">
+        {/* Outer Orbital Gyroscope Ring 1 */}
+        <div
+          className={`absolute w-64 h-64 rounded-full border border-dashed transition-all duration-1000 ${isSleeping
+              ? "border-indigo-500/15 animate-spin [animation-duration:45s]"
+              : isSpeaking
+                ? "border-purple-400/40 animate-spin [animation-duration:12s] scale-105"
+                : isListening
+                  ? "border-cyan-400/50 animate-spin [animation-duration:8s] scale-102"
+                  : "border-indigo-400/25 animate-spin [animation-duration:25s]"
+            }`}
+        />
 
-      {/* CENTERPIECE: SVG/CSS Animated Character Figure */}
-      <div className="relative z-10 my-4 flex flex-col items-center justify-center w-full max-w-sm">
-        {/* Listening Sound Wave Radar Ring */}
+        {/* Outer Orbital Gyroscope Ring 2 (Counter-rotating) */}
+        <div
+          className={`absolute w-52 h-52 rounded-full border border-indigo-500/20 transition-all duration-1000 ${isSleeping
+              ? "opacity-20 animate-spin [animation-duration:60s] [animation-direction:reverse]"
+              : "opacity-60 animate-spin [animation-duration:18s] [animation-direction:reverse]"
+            }`}
+        />
+
+        {/* Listening Soundwave Radar Waves */}
         {isListening && (
-          <div className="absolute w-60 h-60 rounded-full border-2 border-cyan-400/40 animate-ping opacity-30 pointer-events-none" />
+          <>
+            <div className="absolute w-72 h-72 rounded-full border border-cyan-400/30 animate-ping opacity-40 pointer-events-none" />
+            <div className="absolute w-84 h-84 rounded-full border border-cyan-400/20 animate-ping opacity-25 pointer-events-none [animation-delay:300ms]" />
+          </>
         )}
 
-        {/* Character Stage Container with Posture Animation */}
+        {/* Central Holographic Sphere / Neural Core */}
         <div
-          className={`relative transition-all duration-700 ease-out flex flex-col items-center ${
-            isResting
-              ? "translate-y-8 scale-90 opacity-80"
-              : isWaking
-              ? "translate-y-0 scale-100 animate-wake-stand"
+          className={`relative w-36 h-36 rounded-full flex items-center justify-center transition-all duration-700 ${isSleeping
+              ? "scale-90 opacity-60 shadow-[0_0_30px_rgba(99,102,241,0.25)]"
               : isSpeaking
-              ? "translate-y-0 scale-102"
-              : "translate-y-0 scale-100 animate-float-slow"
-          }`}
+                ? "scale-105 shadow-[0_0_60px_rgba(168,85,247,0.6)]"
+                : isListening
+                  ? "scale-102 shadow-[0_0_55px_rgba(6,182,212,0.5)]"
+                  : "scale-100 shadow-[0_0_45px_rgba(99,102,241,0.4)]"
+            }`}
+          style={{
+            background: isSleeping
+              ? "radial-gradient(circle at 35% 35%, #1e1b4b 0%, #090919 75%, #020208 100%)"
+              : `radial-gradient(circle at 35% 35%, ${emotionInfo.color}35 0%, #0d1222 65%, #030611 100%)`,
+            border: `2px solid ${isSleeping ? "rgba(99,102,241,0.3)" : emotionInfo.color}`,
+          }}
         >
-          {/* Seated Resting Chair visual (visible when sleeping) */}
-          {isResting && (
-            <div className="absolute -bottom-6 w-36 h-20 rounded-2xl bg-slate-900/90 border-2 border-slate-800 shadow-inner flex flex-col items-center justify-end pb-2">
-              <span className="text-[10px] uppercase font-mono tracking-wider text-slate-500">
-                Resting Chair
-              </span>
-            </div>
-          )}
+          {/* Inner Quantum Optics & Waveform Matrix */}
+          <div className="absolute inset-2 rounded-full border border-white/10 flex items-center justify-center overflow-hidden">
+            {/* Hologram Scanlines */}
+            <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,transparent,transparent_3px,rgba(255,255,255,0.04)_4px)] pointer-events-none" />
 
-          {/* Character Head / Avatar */}
-          <div className="relative flex flex-col items-center">
-            {/* Sleeping 'zzz' bubbles */}
-            {isResting && (
-              <div className="absolute -top-7 -right-6 flex flex-col items-center space-y-0.5 animate-bounce">
-                <span className="text-xs font-bold text-indigo-300 font-mono">Z</span>
-                <span className="text-[10px] font-semibold text-indigo-400 font-mono">z</span>
-                <span className="text-[8px] text-indigo-500 font-mono">z</span>
+            {/* Speaking Dynamic Voice Equalizer Waveform */}
+            {isSpeaking ? (
+              <div className="flex items-center gap-1 z-10">
+                {[40, 75, 95, 60, 85, 45, 90, 65, 35].map((h, i) => (
+                  <div
+                    key={i}
+                    className="w-1 bg-gradient-to-t from-purple-400 to-indigo-200 rounded-full animate-pulse"
+                    style={{
+                      height: `${h}%`,
+                      animationDuration: `${0.4 + (i % 4) * 0.15}s`,
+                    }}
+                  />
+                ))}
               </div>
-            )}
-
-            {/* Glowing Orb Head */}
-            <div
-              className={`w-32 h-32 rounded-full bg-gradient-to-tr ${
-                avatarStyle.gradient
-              } p-1.5 shadow-2xl ring-4 ${avatarStyle.ringColor} transition-all duration-500 ${
-                isSpeaking ? "scale-105 shadow-[0_0_35px_rgba(129,140,248,0.6)]" : ""
-              }`}
-            >
-              {/* Inner Face Screen */}
-              <div className="w-full h-full rounded-full bg-[#0a0f1d] flex flex-col items-center justify-center relative overflow-hidden border border-white/10">
-                {/* Facial Expression: Eyes */}
-                <div className="flex items-center gap-6 mb-2 transition-all duration-300">
-                  {isResting ? (
-                    // Closed sleeping eyes
-                    <>
-                      <div className="w-5 h-1 bg-slate-400 rounded-full" />
-                      <div className="w-5 h-1 bg-slate-400 rounded-full" />
-                    </>
-                  ) : emotion === "happy" ? (
-                    // Happy curved eyes (^ ^)
-                    <>
-                      <div className="w-5 h-2.5 border-t-2 border-amber-300 rounded-t-full shadow-[0_0_8px_#f59e0b]" />
-                      <div className="w-5 h-2.5 border-t-2 border-amber-300 rounded-t-full shadow-[0_0_8px_#f59e0b]" />
-                    </>
-                  ) : emotion === "caring" ? (
-                    // Caring soft eyes
-                    <>
-                      <div className="w-4 h-4 rounded-full bg-rose-300 shadow-[0_0_10px_#f43f5e] flex items-center justify-center">
-                        <div className="w-1.5 h-1.5 rounded-full bg-white -translate-y-0.5 -translate-x-0.5" />
-                      </div>
-                      <div className="w-4 h-4 rounded-full bg-rose-300 shadow-[0_0_10px_#f43f5e] flex items-center justify-center">
-                        <div className="w-1.5 h-1.5 rounded-full bg-white -translate-y-0.5 -translate-x-0.5" />
-                      </div>
-                    </>
-                  ) : emotion === "concerned" ? (
-                    // Concerned tilted eyebrows/eyes
-                    <>
-                      <div className="w-4 h-3 rounded-full bg-orange-400 rotate-12 shadow-[0_0_8px_#fb923c]" />
-                      <div className="w-4 h-3 rounded-full bg-orange-400 -rotate-12 shadow-[0_0_8px_#fb923c]" />
-                    </>
-                  ) : emotion === "surprised" ? (
-                    // Wide surprised eyes (O O)
-                    <>
-                      <div className="w-5 h-5 rounded-full bg-cyan-300 shadow-[0_0_12px_#38bdf8] flex items-center justify-center">
-                        <div className="w-2 h-2 rounded-full bg-white" />
-                      </div>
-                      <div className="w-5 h-5 rounded-full bg-cyan-300 shadow-[0_0_12px_#38bdf8] flex items-center justify-center">
-                        <div className="w-2 h-2 rounded-full bg-white" />
-                      </div>
-                    </>
-                  ) : (
-                    // Neutral bright focused eyes
-                    <>
-                      <div className="w-3.5 h-3.5 rounded-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.9)]" />
-                      <div className="w-3.5 h-3.5 rounded-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.9)]" />
-                    </>
-                  )}
-                </div>
-
-                {/* Mouth / Voice Waveform */}
-                <div className="h-5 flex items-center justify-center">
-                  {isSpeaking ? (
-                    // Dynamic animated audio wave mouth
-                    <div className="flex items-center gap-1">
-                      <span className="w-1 h-2 bg-indigo-300 rounded-full animate-bounce [animation-delay:-0.3s]" />
-                      <span className="w-1.5 h-4 bg-white rounded-full animate-bounce [animation-delay:-0.15s]" />
-                      <span className="w-1.5 h-5 bg-pink-300 rounded-full animate-bounce" />
-                      <span className="w-1.5 h-4 bg-white rounded-full animate-bounce [animation-delay:-0.15s]" />
-                      <span className="w-1 h-2 bg-indigo-300 rounded-full animate-bounce [animation-delay:-0.3s]" />
-                    </div>
-                  ) : isResting ? (
-                    <div className="w-3 h-0.5 bg-slate-600 rounded-full" />
-                  ) : emotion === "happy" || emotion === "caring" ? (
-                    <div className="w-5 h-2.5 border-b-2 border-white rounded-b-full shadow-sm" />
-                  ) : emotion === "concerned" ? (
-                    <div className="w-4 h-1.5 border-t-2 border-orange-300 rounded-t-full" />
-                  ) : (
-                    <div className="w-4 h-1 bg-slate-300 rounded-full" />
-                  )}
-                </div>
+            ) : isListening ? (
+              /* Listening Audio Frequency Arc */
+              <div className="relative flex items-center justify-center">
+                <Radio className="w-10 h-10 text-cyan-300 animate-pulse" />
+                <div className="absolute w-14 h-14 rounded-full border-2 border-cyan-400/50 animate-ping" />
               </div>
-            </div>
-
-            {/* Humanoid Shoulders & Body Stance */}
-            <div
-              className={`rounded-t-3xl bg-gradient-to-b ${
-                avatarStyle.gradient
-              } transition-all duration-500 shadow-lg ${
-                isResting
-                  ? "w-28 h-10 opacity-50 mt-1"
-                  : isStanding
-                  ? "w-40 h-20 opacity-95 mt-2"
-                  : "w-32 h-14 opacity-80 mt-1"
-              }`}
-            >
-              <div className="w-full h-full rounded-t-3xl bg-black/25 flex items-center justify-center">
-                <span className="text-[10px] font-semibold tracking-wider uppercase text-white/80">
-                  {isResting ? "Resting" : "Active Posture"}
+            ) : isSleeping ? (
+              /* Sleeping Resting Horizon Pulse */
+              <div className="flex flex-col items-center gap-1.5 opacity-60">
+                <div className="w-10 h-0.5 bg-indigo-400/60 rounded-full animate-pulse" />
+                <span className="text-[9px] font-mono text-indigo-400/80 tracking-widest uppercase">
+                  RESTING
                 </span>
               </div>
-            </div>
+            ) : (
+              /* Active Standing Optical Iris / Core */
+              <div className="relative flex items-center justify-center">
+                <div
+                  className="w-12 h-12 rounded-full blur-[2px] opacity-80"
+                  style={{ backgroundColor: emotionInfo.color }}
+                />
+                <Eye className="w-7 h-7 text-white absolute drop-shadow-[0_0_10px_rgba(255,255,255,0.8)]" />
+              </div>
+            )}
+          </div>
+
+          {/* Floating Hologram Projection Badge */}
+          <div className="absolute -bottom-3 px-3 py-0.5 rounded-full bg-black/90 border border-white/20 text-[10px] font-mono font-bold tracking-wider text-slate-200 uppercase shadow-lg shadow-black/80 flex items-center gap-1">
+            <span
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ backgroundColor: isSleeping ? "#6366f1" : emotionInfo.color }}
+            />
+            <span>{persona.name}</span>
           </div>
         </div>
 
-        {/* Live Audio Spectrum Bar when speaking */}
-        {isSpeaking && (
-          <div className="mt-4 px-4 py-2 rounded-2xl bg-indigo-950/80 border border-indigo-500/40 flex items-center gap-2 text-xs text-indigo-200">
-            <Volume2 className="w-4 h-4 text-indigo-400 animate-pulse" />
-            <span>Voice synthesis active: &ldquo;{persona.name}&rdquo; is speaking...</span>
+        {/* Projector Base Pedestal */}
+        <div className="relative mt-8 flex flex-col items-center">
+          <div className="w-44 h-1 bg-gradient-to-r from-transparent via-indigo-500/50 to-transparent" />
+          <div className="w-28 h-6 rounded-b-2xl bg-gradient-to-b from-indigo-950/40 to-transparent border-x border-b border-indigo-500/20 flex items-center justify-center">
+            <span className="text-[9px] font-mono tracking-widest text-indigo-400/70 uppercase">
+              Holo-Projector
+            </span>
           </div>
-        )}
+        </div>
       </div>
 
-      {/* Bottom Persona Details */}
-      <div className="relative z-10 w-full text-center border-t border-slate-800/60 pt-3">
-        <h4 className="text-base font-bold text-white tracking-tight">
-          {persona.name}{" "}
-          <span className="text-xs font-normal text-slate-400">
-            ({persona.relationship})
-          </span>
-        </h4>
-        <p className="text-xs text-slate-400 mt-0.5">
-          Wake phrase:{" "}
-          <kbd className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 font-mono text-indigo-300 font-bold">
+      {/* Bottom Telemetry Bar */}
+      <div className="relative z-10 w-full pt-3 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-400 font-mono gap-2">
+        <div className="flex items-center gap-1.5 text-slate-300">
+          <Cpu className="w-3.5 h-3.5 text-indigo-400" />
+          <span>{config.telemetry}</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span>Wake Trigger:</span>
+          <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-indigo-300 font-semibold">
             &ldquo;{persona.wakePhrase}&rdquo;
-          </kbd>
-        </p>
+          </span>
+        </div>
       </div>
     </div>
   );

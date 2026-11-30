@@ -71,9 +71,18 @@ export interface Persona {
   lastActiveAt: string;
 }
 
+export interface ChatSession {
+  id: string;
+  personaId: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ChatMessage {
   id: string;
   personaId: string;
+  sessionId?: string;
   sender: "user" | "persona";
   text: string;
   timestamp: string;

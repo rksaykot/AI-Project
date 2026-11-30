@@ -11,6 +11,7 @@ import {
   ActiveOverlayEvent,
   AppSettings,
   ChatMessage,
+  ChatSession,
   CompanionStageState,
   EmotionState,
   InteractionLog,
@@ -31,6 +32,7 @@ import { speakPersonaResponse, stopSpeaking } from "@/lib/voicePlayer";
 const STORAGE_KEYS = {
   PERSONAS: "auracompanion_personas_v2",
   MESSAGES: "auracompanion_messages_v2",
+  CHAT_SESSIONS: "auracompanion_chat_sessions_v2",
   INTERACTIONS: "auracompanion_interactions_v2",
   REMINDERS: "auracompanion_reminders_v2",
   MEMORIES: "auracompanion_memories_v2",
@@ -87,6 +89,17 @@ export interface CompanionContextValue {
   deletePersona: (id: string) => void;
 
   // Chat & AI Replies (calls /api/chat)
+  chatSessions: ChatSession[];
+  activeSessionId: string | null;
+  setActiveSessionId: (sessionId: string | null) => void;
+  createNewChatSession: (personaId: string, initialTitle?: string) => string;
+  renameChatSession: (sessionId: string, newTitle: string) => void;
+  deleteChatSession: (sessionId: string) => void;
+  editMessage: (personaId: string, messageId: string, newText: string) => Promise<void>;
+  deleteMessage: (personaId: string, messageId: string) => void;
+  regenerateResponse: (personaId: string) => Promise<void>;
+  clearChatHistory: (personaId: string) => void;
+
   sendMessageToPersona: (
     personaId: string,
     text: string,
@@ -144,6 +157,8 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
   const [personas, setPersonas] = useState<Persona[]>(INITIAL_PERSONAS);
   const [messagesByPersona, setMessagesByPersona] =
     useState<Record<string, ChatMessage[]>>(INITIAL_MESSAGES);
+  const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [interactions, setInteractions] =
     useState<InteractionLog[]>(INITIAL_INTERACTIONS);
   const [reminders, setReminders] = useState<Reminder[]>(INITIAL_REMINDERS);
@@ -266,6 +281,17 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
       if (mem) setMemories(JSON.parse(mem));
       const s = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (s) setSettings(JSON.parse(s));
+      const sess = localStorage.getItem(STORAGE_KEYS.CHAT_SESSIONS);
+      if (sess) {
+        setChatSessions(JSON.parse(sess));
+      } else {
+        const defaultSess: ChatSession[] = [
+          { id: "sess-maya-1", personaId: "maya", title: "General Workspace & Tasks", createdAt: "Today", updatedAt: "Today" },
+          { id: "sess-mom-1", personaId: "mom", title: "Daily Health & Care Notes", createdAt: "Today", updatedAt: "Today" },
+          { id: "sess-bro-1", personaId: "brother", title: "Coding Sprint & Workout Plan", createdAt: "Today", updatedAt: "Today" },
+        ];
+        setChatSessions(defaultSess);
+      }
     } catch (e) {
       console.warn("Could not parse saved storage, using defaults", e);
     }
@@ -290,6 +316,16 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
       );
     } catch {}
   }, [messagesByPersona, isClient]);
+
+  useEffect(() => {
+    if (!isClient) return;
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.CHAT_SESSIONS,
+        JSON.stringify(chatSessions)
+      );
+    } catch {}
+  }, [chatSessions, isClient]);
 
   useEffect(() => {
     if (!isClient) return;
@@ -442,10 +478,38 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
         personas.find((p) => p.id === personaId) ?? personas[0];
       const now = formatTimeNow();
 
+      // Ensure active session exists and is auto-titled
+      let currentSessionId = activeSessionId;
+      if (!currentSessionId) {
+        currentSessionId = `sess-${Date.now()}`;
+        const newSession: ChatSession = {
+          id: currentSessionId,
+          personaId,
+          title: text.length > 32 ? `${text.slice(0, 32)}...` : text,
+          createdAt: "Today",
+          updatedAt: "Just now",
+        };
+        setChatSessions((prev) => [newSession, ...prev]);
+        setActiveSessionId(currentSessionId);
+      } else {
+        setChatSessions((prev) =>
+          prev.map((s) =>
+            s.id === currentSessionId && (s.title === "New Conversation" || s.title.startsWith("New Chat"))
+              ? {
+                  ...s,
+                  title: text.length > 32 ? `${text.slice(0, 32)}...` : text,
+                  updatedAt: "Just now",
+                }
+              : s
+          )
+        );
+      }
+
       // Set user message immediately
       const userMsg: ChatMessage = {
         id: `u-${Date.now()}`,
         personaId,
+        sessionId: currentSessionId,
         sender: "user",
         text,
         timestamp: now,
@@ -513,6 +577,7 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
       const replyMsg: ChatMessage = {
         id: `p-${Date.now() + 1}`,
         personaId,
+        sessionId: currentSessionId,
         sender: "persona",
         text: replyText,
         timestamp: formatTimeNow(),
@@ -567,6 +632,83 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
       };
     },
     [personas, messagesByPersona, memories, settings.autoSpeakReplies, speakTextNow]
+  );
+
+  // Chat Sessions and Message Operations
+  const createNewChatSession = useCallback((personaId: string, initialTitle?: string) => {
+    const id = `sess-${Date.now()}`;
+    const newSession: ChatSession = {
+      id,
+      personaId,
+      title: initialTitle || "New Conversation",
+      createdAt: "Today",
+      updatedAt: "Just now",
+    };
+    setChatSessions((prev) => [newSession, ...prev]);
+    setActiveSessionId(id);
+    return id;
+  }, []);
+
+  const renameChatSession = useCallback((sessionId: string, newTitle: string) => {
+    const clean = newTitle.trim();
+    if (!clean) return;
+    setChatSessions((prev) =>
+      prev.map((s) => (s.id === sessionId ? { ...s, title: clean, updatedAt: "Just now" } : s))
+    );
+  }, []);
+
+  const deleteChatSession = useCallback((sessionId: string) => {
+    setChatSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    setActiveSessionId((cur) => (cur === sessionId ? null : cur));
+  }, []);
+
+  const editMessage = useCallback(async (personaId: string, messageId: string, newText: string) => {
+    const clean = newText.trim();
+    if (!clean) return;
+    setMessagesByPersona((prev) => {
+      const list = prev[personaId] || [];
+      return {
+        ...prev,
+        [personaId]: list.map((m) => (m.id === messageId ? { ...m, text: clean } : m)),
+      };
+    });
+  }, []);
+
+  const deleteMessage = useCallback((personaId: string, messageId: string) => {
+    setMessagesByPersona((prev) => {
+      const list = prev[personaId] || [];
+      return {
+        ...prev,
+        [personaId]: list.filter((m) => m.id !== messageId),
+      };
+    });
+  }, []);
+
+  const clearChatHistory = useCallback((personaId: string) => {
+    setMessagesByPersona((prev) => ({
+      ...prev,
+      [personaId]: [],
+    }));
+  }, []);
+
+  const regenerateResponse = useCallback(
+    async (personaId: string) => {
+      const currentMsgs = messagesByPersona[personaId] || [];
+      if (currentMsgs.length === 0) return;
+      const lastUserIdx = [...currentMsgs].reverse().findIndex((m) => m.sender === "user");
+      if (lastUserIdx === -1) return;
+      const actualIdx = currentMsgs.length - 1 - lastUserIdx;
+      const userMsg = currentMsgs[actualIdx];
+
+      const truncated = currentMsgs.slice(0, actualIdx + 1);
+      setMessagesByPersona((prev) => ({
+        ...prev,
+        [personaId]: truncated,
+      }));
+
+      await sendMessageToPersona(personaId, userMsg.text);
+    },
+    [messagesByPersona, sendMessageToPersona]
   );
 
   // AI-generated Call Dialogue helper
@@ -830,6 +972,11 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
     (reminderId: string) => {
       if (typeof window !== "undefined") {
         window.dispatchEvent(
+          new CustomEvent("mypersonalai:simulate-trigger", {
+            detail: { forceReminderId: reminderId },
+          })
+        );
+        window.dispatchEvent(
           new CustomEvent("auracompanion:simulate-trigger", {
             detail: { forceReminderId: reminderId },
           })
@@ -842,6 +989,11 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
   const triggerSpontaneousCheckIn = useCallback(
     (personaId: string) => {
       if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("mypersonalai:simulate-trigger", {
+            detail: { forcePersonaId: personaId },
+          })
+        );
         window.dispatchEvent(
           new CustomEvent("auracompanion:simulate-trigger", {
             detail: { forcePersonaId: personaId },
@@ -957,6 +1109,16 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
         addPersona,
         updatePersona,
         deletePersona,
+        chatSessions,
+        activeSessionId,
+        setActiveSessionId,
+        createNewChatSession,
+        renameChatSession,
+        deleteChatSession,
+        editMessage,
+        deleteMessage,
+        regenerateResponse,
+        clearChatHistory,
         sendMessageToPersona,
         generateCallGreeting,
         triggerIncomingCall,

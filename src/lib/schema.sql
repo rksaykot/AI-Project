@@ -1,5 +1,5 @@
 -- =========================================================================
--- AuraCompanion Relational Database Schema (PostgreSQL & MySQL Compatible)
+-- My Personal AI Relational Database Schema (PostgreSQL & MySQL Compatible)
 -- =========================================================================
 
 -- 1. Personas Table

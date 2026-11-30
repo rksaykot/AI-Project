@@ -4,20 +4,33 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
-  Brain,
+  Bot,
+  Calendar,
+  Check,
+  ChevronDown,
+  Clock,
+  Copy,
   Cpu,
-  Database,
-  Ear,
+  Edit2,
+  Eye,
+  History,
+  Menu,
+  MessageSquare,
   Mic,
   MicOff,
   Moon,
-  PhoneIncoming,
-  Radio,
+  Phone,
+  Pill,
+  Plus,
+  RotateCcw,
   Send,
   Sparkles,
-  Square,
+  SquarePen,
+  Trash2,
   Volume2,
   VolumeX,
+  X,
+  Zap,
 } from "lucide-react";
 import { useCompanion } from "@/context/CompanionContext";
 import { CharacterStage } from "@/components/CharacterStage";
@@ -30,36 +43,69 @@ export default function LiveCompanionStagePage() {
   const {
     personas,
     messagesByPersona,
+    chatSessions,
+    activeSessionId,
+    setActiveSessionId,
+    createNewChatSession,
+    renameChatSession,
+    deleteChatSession,
+    editMessage,
+    deleteMessage,
+    regenerateResponse,
+    clearChatHistory,
     settings,
     updateSettings,
     sendMessageToPersona,
     triggerIncomingCall,
-    lastModelUsed,
-    isRealAiActive,
     isSpeakingAudio,
-    activeVoiceEngine,
     stopAudioSpeaking,
     wakeUpPersona,
-    dbStatus,
   } = useCompanion();
 
   const persona =
     personas.find((p) => p.id === params.id) ?? personas[0] ?? null;
 
   const [stageState, setStageState] =
-    useState<CompanionStageState>("sleeping");
+    useState<CompanionStageState>("standing_active");
   const [emotion, setEmotion] = useState<EmotionState>("neutral");
   const [inputText, setInputText] = useState("");
   const [isAiThinking, setIsAiThinking] = useState(false);
-  const [wakeWordEnabled, setWakeWordEnabled] = useState(settings.wakeWordEnabled);
+
+  // Gemini-style UI States
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isPersonaMenuOpen, setIsPersonaMenuOpen] = useState(false);
+  const [isStageModalOpen, setIsStageModalOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState("");
+  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
+  const [renameInput, setRenameInput] = useState("");
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const messages = persona ? messagesByPersona[persona.id] ?? [] : [];
+  // All messages for this persona
+  const allPersonaMessages = persona ? messagesByPersona[persona.id] ?? [] : [];
+
+  // Filter messages for current active session
+  // If no activeSessionId, fallback to messages without sessionId or all if 1 session
+  const personaSessions = chatSessions.filter((s) => s.personaId === persona?.id);
+  const currentMessages = activeSessionId
+    ? allPersonaMessages.filter((m) => m.sessionId === activeSessionId)
+    : allPersonaMessages;
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, isAiThinking]);
+  }, [currentMessages.length, isAiThinking]);
+
+  // If no session exists for this persona, create one
+  useEffect(() => {
+    if (persona && personaSessions.length === 0) {
+      createNewChatSession(persona.id, "General Conversation");
+    } else if (persona && !activeSessionId && personaSessions.length > 0) {
+      setActiveSessionId(personaSessions[0].id);
+    }
+  }, [persona?.id, personaSessions.length, activeSessionId, createNewChatSession, setActiveSessionId]);
 
   const handleWakeUp = React.useCallback(() => {
     if (!persona) return;
@@ -73,7 +119,7 @@ export default function LiveCompanionStagePage() {
     }, 1100);
   }, [persona, wakeUpPersona]);
 
-  // Handle final speech captured by voice assistant
+  // Voice assistant final speech callback
   const handleVoiceFinal = React.useCallback(
     async (transcript: string) => {
       if (!persona || !transcript.trim()) return;
@@ -100,50 +146,46 @@ export default function LiveCompanionStagePage() {
     [persona, stageState, handleWakeUp, sendMessageToPersona]
   );
 
-  // Hook up full voice assistant (wake-word + speech turn capture)
   const {
-    isSupported,
     isListening,
     interimTranscript,
     wakePhraseDetected,
     detectedPhraseText,
-    errorMsg,
+    systemVoiceNotice,
     toggleListening,
-    simulateWakeWord,
-    simulateSpeechInput,
   } = useVoiceAssistant({
     persona: persona ?? personas[0],
-    enabled: wakeWordEnabled,
+    enabled: settings.wakeWordEnabled,
     isSleeping: stageState === "sleeping",
     onWakeWordDetected: handleWakeUp,
     onSpeechFinal: handleVoiceFinal,
   });
 
-  // Keyboard shortcut (Space or W) to wake up when not typing in textboxes
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
-      if (e.code === "Space" || e.code === "KeyW") {
-        e.preventDefault();
-        handleWakeUp();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleWakeUp]);
-
   if (!persona) {
     return (
-      <div className="p-8 text-center text-slate-400">
-        No personas found.{" "}
-        <Link href="/personas/new" className="text-indigo-400 underline">
-          Create one
-        </Link>
-        .
+      <div className="h-full flex items-center justify-center p-8 text-center text-slate-400">
+        <div className="space-y-3">
+          <Bot className="w-12 h-12 text-indigo-400 mx-auto animate-pulse" />
+          <p>No personas found.</p>
+          <Link
+            href="/personas/new"
+            className="inline-block px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold"
+          >
+            Create Persona
+          </Link>
+        </div>
       </div>
     );
   }
+
+  // Quick 1-click New Chat action
+  const handleStartNewChat = () => {
+    const newId = createNewChatSession(persona.id, "New Chat");
+    setActiveSessionId(newId);
+    setInputText("");
+    setIsSidebarOpen(false);
+    setTimeout(() => inputRef.current?.focus(), 100);
+  };
 
   const handleSend = async (textToSend?: string, viaVoice = false) => {
     const clean = (textToSend ?? inputText).trim();
@@ -168,340 +210,705 @@ export default function LiveCompanionStagePage() {
     }
   };
 
+  const handleCopy = (text: string, id: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleSaveEdit = async (msgId: string) => {
+    if (!editingText.trim()) return;
+    await editMessage(persona.id, msgId, editingText.trim());
+    setEditingMsgId(null);
+  };
+
+  // Quick suggestion prompts for this persona
   const quickPrompts = [
-    `Hey ${persona.name}, are you awake?`,
-    "I feel very tired and have a headache today.",
-    "Did I take my afternoon medicine?",
-    persona.relationship === "Mother"
-      ? "Mom, dupurer khabar kheyechi. Oshudh kheye nao!"
-      : persona.relationship === "Brother"
-      ? "Yo Bhai, I am coding my Next.js AI project!"
-      : "What is on my schedule for today?",
+    {
+      icon: Calendar,
+      title: "Schedule & Tasks",
+      prompt: `Hey ${persona.name}, what's on my priority schedule today?`,
+    },
+    {
+      icon: Pill,
+      title: "Health & Routine",
+      prompt:
+        persona.relationship === "Mother"
+          ? "Mom, dupurer khabar kheyechi. Oshudh kheye nao!"
+          : "Remind me to hydrate, stretch, and take my afternoon medicine.",
+    },
+    {
+      icon: Zap,
+      title: "Energy & Focus",
+      prompt: "Amar matha betha korche ar khub klanto lagche. Need a short reset.",
+    },
+    {
+      icon: MessageSquare,
+      title: "Daily Catch-Up",
+      prompt:
+        persona.relationship === "Brother"
+          ? "Yo Bhai, I am coding my Next.js AI companion app! How is your day going?"
+          : `Hey ${persona.name}, let's plan my weekly sprint milestones together.`,
+    },
   ];
 
   return (
-    <div className="space-y-5">
-      {/* Wake Phrase Detection Visual Banner */}
-      {wakePhraseDetected && (
-        <div className="rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 p-3.5 text-slate-950 font-bold text-xs flex items-center justify-between shadow-xl animate-in slide-in-from-top-4 duration-300">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 animate-spin text-white" />
-            <span>
-              Wake phrase detected: &ldquo;{detectedPhraseText || persona.wakePhrase}&rdquo;!
-            </span>
-          </div>
-          <span className="px-2 py-0.5 rounded-full bg-black/20 text-[10px] text-white">
-            Waking Up & Standing
-          </span>
-        </div>
+    <div className="relative flex h-full w-full bg-[#070913] text-slate-100 overflow-hidden select-none">
+      {/* 1. SLIDE-OUT HISTORY & THREADS DRAWER (Gemini Style) */}
+      {isSidebarOpen && (
+        <div
+          onClick={() => setIsSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm transition-opacity"
+        />
       )}
 
-      {/* Persona Switcher Bar & AI Status */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {personas.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => router.push(`/companion/${p.id}`)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                p.id === persona.id
-                  ? "bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-600/20"
-                  : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
-              }`}
-            >
-              {p.name} ({p.relationship})
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* AI Model Badge */}
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono font-medium border ${
-              isRealAiActive
-                ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
-                : "bg-indigo-500/15 border-indigo-500/30 text-indigo-300"
-            }`}
-          >
-            <Cpu className="w-3.5 h-3.5 text-emerald-400" />
-            <span>AI: {lastModelUsed}</span>
-          </span>
-
-          {/* Database Sync Status Badge */}
-          <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono border ${
-              dbStatus.connected
-                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                : "bg-slate-900 border-slate-800 text-slate-400"
-            }`}
-            title={dbStatus.message}
-          >
-            <Database className={`w-3.5 h-3.5 ${dbStatus.connected ? "text-emerald-400" : "text-slate-500"}`} />
-            <span>DB: {dbStatus.connected ? dbStatus.dialect : "local"}</span>
-          </span>
-
-          {/* TTS Audio Engine Badge */}
-          {settings.autoSpeakReplies && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono bg-cyan-500/10 border border-cyan-500/30 text-cyan-300">
-              <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Voice: {activeVoiceEngine !== "none" ? activeVoiceEngine : "auto"}</span>
-            </span>
-          )}
-
-          {/* Stop Speaking button if active */}
-          {isSpeakingAudio && (
-            <button
-              onClick={stopAudioSpeaking}
-              className="px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-rose-600/30 transition animate-pulse"
-            >
-              <Square className="w-3 h-3 fill-current" />
-              Stop Speaking
-            </button>
-          )}
-
+      <aside
+        className={`fixed top-0 bottom-0 left-0 z-50 w-72 md:w-80 bg-[#080b16]/98 border-r border-white/10 flex flex-col backdrop-blur-2xl transition-transform duration-300 ease-in-out shadow-2xl shadow-black/90 ${
+          isSidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        {/* Drawer Header */}
+        <div className="p-4 border-b border-white/10 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Bot className="w-5 h-5 text-indigo-400" />
+            <h2 className="font-bold text-sm text-white">Conversation History</h2>
+          </div>
           <button
-            onClick={() =>
-              triggerIncomingCall(persona.id, "Live stage check-in call")
-            }
-            className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition"
+            onClick={() => setIsSidebarOpen(false)}
+            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-white/5 transition"
           >
-            <PhoneIncoming className="w-3.5 h-3.5" />
-            Simulate Call
+            <X className="w-4 h-4" />
           </button>
         </div>
-      </div>
 
-      {/* Main 2-Column Stage + Chat */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Character Stage & Wake Controls */}
-        <div className="lg:col-span-5 space-y-4">
-          <CharacterStage
-            persona={persona}
-            stageState={stageState}
-            emotion={emotion}
-            showDebugBanner={settings.showStateDebugBanners}
-          />
-
-          {/* Voice Pipeline & Wake-Word Control Box */}
-          <div className="rounded-3xl bg-[#0c111e] border border-slate-800/90 p-5 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Radio className={`w-4 h-4 ${isListening ? "text-cyan-400 animate-pulse" : "text-slate-500"}`} />
-                <span className="text-xs font-bold text-white uppercase tracking-wider">
-                  Wake-Word & Voice Listener
-                </span>
-              </div>
-
-              {/* Toggle switch for Wake-word continuous listener */}
-              <button
-                onClick={() => {
-                  const next = !wakeWordEnabled;
-                  setWakeWordEnabled(next);
-                  updateSettings({ wakeWordEnabled: next });
-                  if (!next && isListening) toggleListening();
-                }}
-                className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition ${
-                  wakeWordEnabled
-                    ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
-                    : "bg-slate-900 border-slate-800 text-slate-400"
-                }`}
-              >
-                {wakeWordEnabled ? "Wake Listener Active" : "Wake Listener Off"}
-              </button>
-            </div>
-
-            {/* Live Interim Transcript Bubble */}
-            {interimTranscript && (
-              <div className="p-3 rounded-2xl bg-cyan-950/50 border border-cyan-800/40 text-xs text-cyan-200 flex items-center gap-2 animate-in fade-in">
-                <Ear className="w-4 h-4 text-cyan-400 animate-pulse shrink-0" />
-                <span className="italic">&ldquo;{interimTranscript}&rdquo;</span>
-              </div>
-            )}
-
-            {errorMsg && (
-              <p className="text-[11px] text-rose-400 bg-rose-500/10 p-2.5 rounded-xl border border-rose-500/20">
-                {errorMsg}
-              </p>
-            )}
-
-            {/* Action buttons */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                onClick={simulateWakeWord}
-                className="py-3 px-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/20 transition transform active:scale-95"
-                title="Trigger wake phrase simulation"
-              >
-                <Sparkles className="w-4 h-4" />
-                Say &ldquo;{persona.wakePhrase}&rdquo;
-              </button>
-
-              <button
-                onClick={toggleListening}
-                className={`py-3 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                  isListening
-                    ? "bg-rose-500/20 border-rose-500/40 text-rose-200 animate-pulse"
-                    : "bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/30 text-cyan-200"
-                }`}
-              >
-                {isListening ? (
-                  <>
-                    <MicOff className="w-4 h-4" /> Pause Mic
-                  </>
-                ) : (
-                  <>
-                    <Mic className="w-4 h-4" /> Start Mic Listen
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Audio Toggle & Test Voice */}
-            <div className="flex items-center justify-between pt-2 border-t border-slate-800/60 text-xs text-slate-400">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={settings.autoSpeakReplies}
-                  onChange={(e) => updateSettings({ autoSpeakReplies: e.target.checked })}
-                  className="w-3.5 h-3.5 accent-indigo-500 rounded"
-                />
-                <span>Auto-Speak AI Replies</span>
-              </label>
-
-              <button
-                onClick={() => {
-                  setStageState("sleeping");
-                  setEmotion("neutral");
-                  stopAudioSpeaking();
-                }}
-                className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-400 flex items-center gap-1"
-              >
-                <Moon className="w-3 h-3" /> Put to Rest
-              </button>
-            </div>
-          </div>
+        {/* Big Prominent '+ New Chat' Button */}
+        <div className="p-4 border-b border-white/5">
+          <button
+            onClick={handleStartNewChat}
+            className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition transform active:scale-98"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Chat</span>
+          </button>
         </div>
 
-        {/* Right: Live Conversation */}
-        <div className="lg:col-span-7 rounded-3xl bg-[#0c111e] border border-slate-800/90 flex flex-col h-[560px] overflow-hidden shadow-xl">
-          <div className="px-5 py-3.5 border-b border-slate-800/80 bg-slate-900/40 flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <span>Conversation with {persona.name}</span>
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              </h3>
-              <p className="text-[11px] text-slate-400">
-                Voice preset: {persona.voiceStyle} · {persona.speakingStyle.split(",")[0]}
-              </p>
-            </div>
+        {/* Sessions List */}
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-1">
+          <p className="px-2 py-1 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            Recent with {persona.name}
+          </p>
 
-            {isSpeakingAudio && (
-              <span className="flex items-center gap-1 text-[11px] font-semibold text-indigo-300 animate-pulse">
-                <Volume2 className="w-4 h-4 text-indigo-400" />
-                Speaking...
-              </span>
-            )}
-          </div>
+          {personaSessions.length === 0 ? (
+            <p className="p-4 text-xs text-slate-500 text-center italic">
+              No saved threads yet. Click &ldquo;New Chat&rdquo; above.
+            </p>
+          ) : (
+            personaSessions.map((session) => {
+              const isCurrent = activeSessionId === session.id;
+              const isRenaming = renamingSessionId === session.id;
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex flex-col ${
-                  msg.sender === "user" ? "items-end" : "items-start"
-                }`}
-              >
+              return (
                 <div
-                  className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-                    msg.sender === "user"
-                      ? "bg-indigo-600 text-white rounded-br-none shadow-md shadow-indigo-600/20"
-                      : "bg-slate-900 text-slate-100 border border-slate-800 rounded-bl-none shadow-md"
+                  key={session.id}
+                  className={`group rounded-xl p-2.5 border text-xs transition flex items-center justify-between gap-2 cursor-pointer ${
+                    isCurrent
+                      ? "bg-indigo-600/20 border-indigo-500/50 text-white font-medium"
+                      : "bg-transparent border-transparent text-slate-400 hover:bg-white/5 hover:text-slate-200"
                   }`}
+                  onClick={() => {
+                    setActiveSessionId(session.id);
+                    setIsSidebarOpen(false);
+                  }}
                 >
-                  <p>{msg.text}</p>
+                  {isRenaming ? (
+                    <div
+                      className="flex items-center gap-1.5 flex-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="text"
+                        value={renameInput}
+                        onChange={(e) => setRenameInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            renameChatSession(session.id, renameInput);
+                            setRenamingSessionId(null);
+                          }
+                        }}
+                        className="flex-1 px-2 py-1 bg-slate-900 border border-indigo-500 rounded text-xs text-white"
+                        autoFocus
+                      />
+                      <button
+                        onClick={() => {
+                          renameChatSession(session.id, renameInput);
+                          setRenamingSessionId(null);
+                        }}
+                        className="p-1 text-emerald-400 hover:bg-emerald-500/20 rounded"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2.5 truncate flex-1">
+                      <MessageSquare className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                      <span className="truncate">{session.title}</span>
+                    </div>
+                  )}
 
-                  {/* Learned Memory Banner */}
-                  {msg.notedMemory && (
-                    <div className="mt-2 pt-2 border-t border-slate-800/90 flex items-center gap-1.5 text-[11px] text-amber-300 font-medium">
-                      <Brain className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <span>Learned memory: &ldquo;{msg.notedMemory}&rdquo;</span>
+                  {!isRenaming && (
+                    <div
+                      className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        onClick={() => {
+                          setRenamingSessionId(session.id);
+                          setRenameInput(session.title);
+                        }}
+                        className="p-1 text-slate-400 hover:text-white rounded"
+                        title="Rename"
+                      >
+                        <Edit2 className="w-3 h-3" />
+                      </button>
+                      <button
+                        onClick={() => deleteChatSession(session.id)}
+                        className="p-1 text-slate-400 hover:text-rose-400 rounded"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
                     </div>
                   )}
                 </div>
+              );
+            })
+          )}
+        </div>
 
-                <div className="flex items-center gap-2 mt-1 px-1 text-[10px] text-slate-500">
-                  <span>{msg.timestamp}</span>
-                  {msg.viaVoice && (
-                    <span className="text-cyan-400 font-semibold">via Voice</span>
-                  )}
-                  {msg.emotion && msg.sender === "persona" && (
-                    <span className="capitalize text-slate-400">({msg.emotion})</span>
-                  )}
+        {/* Drawer Footer */}
+        <div className="p-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400 bg-slate-950/40">
+          <button
+            onClick={() => {
+              if (confirm(`Clear all conversation messages for ${persona.name}?`)) {
+                clearChatHistory(persona.id);
+              }
+            }}
+            className="text-rose-400 hover:underline flex items-center gap-1.5 text-[11px]"
+          >
+            <Trash2 className="w-3 h-3" />
+            <span>Clear Current Chat</span>
+          </button>
+
+          <Link
+            href="/personas/new"
+            className="text-indigo-400 hover:underline flex items-center gap-1 text-[11px]"
+          >
+            <Plus className="w-3 h-3" />
+            <span>New Persona</span>
+          </Link>
+        </div>
+      </aside>
+
+      {/* 2. MAIN CHAT CONTAINER (Full Width & Clean) */}
+      <div className="flex-1 flex flex-col h-full overflow-hidden">
+        {/* TOP MINIMAL APP BAR (Gemini Style) */}
+        <header className="h-14 px-4 md:px-6 border-b border-white/10 bg-[#080b16]/90 backdrop-blur-xl flex items-center justify-between shrink-0 z-20">
+          {/* Left: Menu Toggle & Persona Dropdown Selector */}
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setIsSidebarOpen(true)}
+              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition"
+              title="Open Chat History & Sessions"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            {/* Persona Dropdown (Like 'Gemini Auto ▾') */}
+            <div className="relative">
+              <button
+                onClick={() => setIsPersonaMenuOpen(!isPersonaMenuOpen)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-semibold transition"
+              >
+                <div className="relative flex items-center justify-center">
+                  <Bot className="w-4 h-4 text-cyan-300" />
+                  <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400 ring-1 ring-slate-900" />
+                </div>
+                <span>{persona.name}</span>
+                <span className="text-[10px] text-indigo-300 opacity-80 hidden sm:inline">
+                  ({persona.relationship})
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 ml-0.5" />
+              </button>
+
+              {/* Persona Switcher Popup Menu */}
+              {isPersonaMenuOpen && (
+                <>
+                  <div
+                    onClick={() => setIsPersonaMenuOpen(false)}
+                    className="fixed inset-0 z-30"
+                  />
+                  <div className="absolute top-full left-0 mt-1.5 w-56 rounded-2xl bg-[#0b0f1d] border border-white/15 shadow-2xl p-2 z-40 space-y-1">
+                    <p className="px-2 py-1 text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                      Switch Active Persona
+                    </p>
+                    {personas.map((p) => {
+                      const isSelected = p.id === persona.id;
+                      return (
+                        <button
+                          key={p.id}
+                          onClick={() => {
+                            setIsPersonaMenuOpen(false);
+                            router.push(`/companion/${p.id}`);
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl text-xs flex items-center justify-between transition ${
+                            isSelected
+                              ? "bg-indigo-600/20 text-white border border-indigo-500/40 font-semibold"
+                              : "text-slate-300 hover:bg-white/5 hover:text-white"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Bot className="w-3.5 h-3.5 text-indigo-400" />
+                            <span>{p.name}</span>
+                          </div>
+                          <span className="text-[10px] text-slate-500">
+                            {p.relationship}
+                          </span>
+                        </button>
+                      );
+                    })}
+
+                    <div className="pt-1 border-t border-white/5">
+                      <Link
+                        href="/personas/new"
+                        onClick={() => setIsPersonaMenuOpen(false)}
+                        className="w-full px-3 py-2 rounded-xl text-xs text-indigo-300 hover:bg-indigo-500/10 flex items-center gap-2"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Create Custom Persona</span>
+                      </Link>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Quick Action Controls */}
+          <div className="flex items-center gap-2">
+            {/* Instant New Chat Button (1-Click) */}
+            <button
+              onClick={handleStartNewChat}
+              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition transform active:scale-95"
+              title="Start a fresh conversation"
+            >
+              <SquarePen className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">New Chat</span>
+            </button>
+
+            {/* Simulate Call Button */}
+            <button
+              onClick={() =>
+                triggerIncomingCall(
+                  persona.id,
+                  `Spontaneous Care Check-In Call from ${persona.name}`
+                )
+              }
+              className="p-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 transition"
+              title="Simulate Instant Voice Call"
+            >
+              <Phone className="w-4 h-4" />
+            </button>
+
+            {/* 3D Holographic Stage Toggle */}
+            <button
+              onClick={() => setIsStageModalOpen(true)}
+              className="p-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 transition"
+              title="Open 3D Holographic Character Stage"
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+
+            {/* Auto-Speak Toggle */}
+            <button
+              onClick={() => {
+                if (settings.autoSpeakReplies) stopAudioSpeaking();
+                updateSettings({ autoSpeakReplies: !settings.autoSpeakReplies });
+              }}
+              className={`p-2 rounded-xl border transition ${
+                settings.autoSpeakReplies
+                  ? "bg-indigo-500/20 border-indigo-500/40 text-indigo-300"
+                  : "bg-slate-900 border-slate-800 text-slate-500"
+              }`}
+              title={settings.autoSpeakReplies ? "Voice Output Active" : "Voice Output Muted"}
+            >
+              {settings.autoSpeakReplies ? (
+                <Volume2 className="w-4 h-4 text-indigo-400" />
+              ) : (
+                <VolumeX className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+        </header>
+
+        {/* 3. DIALOGUE MESSAGE STREAM (Full Screen Clean Experience) */}
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-4 md:p-6 space-y-5 max-w-4xl w-full mx-auto">
+          {/* Wake Phrase Detection Banner */}
+          {wakePhraseDetected && (
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-500/20 via-orange-500/20 to-indigo-500/20 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between shadow-lg animate-bounce">
+              <span className="flex items-center gap-2">
+                <Zap className="w-4 h-4 text-amber-400" />
+                <span>Wake phrase detected: &ldquo;{detectedPhraseText}&rdquo;! Character is active.</span>
+              </span>
+            </div>
+          )}
+
+          {/* EMPTY STATE: GEMINI STYLE GREETING & SUGGESTION CARDS */}
+          {currentMessages.length === 0 ? (
+            <div className="min-h-[70vh] flex flex-col items-center justify-center text-center p-4 space-y-6">
+              {/* Center Holographic Mini Orb */}
+              <div className="relative flex items-center justify-center">
+                <div className="w-20 h-20 rounded-full border border-dashed border-cyan-400/40 animate-[spin_10s_linear_infinite]" />
+                <div className="absolute w-16 h-16 rounded-full border border-indigo-500/40 animate-[spin_6s_linear_infinite_reverse]" />
+                <div className="absolute w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-600/40">
+                  <Bot className="w-7 h-7 text-white" />
                 </div>
               </div>
-            ))}
 
-            {isAiThinking && (
-              <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-900 border border-slate-800 w-fit text-xs text-indigo-300">
-                <Sparkles className="w-4 h-4 animate-spin text-indigo-400" />
-                <span>{persona.name} is thinking with Gemini...</span>
+              <div>
+                <h3 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">
+                  Hey! I&apos;m {persona.name}.
+                </h3>
+                <p className="text-xs md:text-sm text-slate-400 max-w-md mx-auto mt-1 leading-relaxed">
+                  {persona.bio}
+                </p>
+              </div>
+
+              {/* 4 Gemini-Style Quick Prompt Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-xl text-left pt-2">
+                {quickPrompts.map((card, idx) => {
+                  const Icon = card.icon;
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => handleSend(card.prompt)}
+                      disabled={isAiThinking}
+                      className="p-3.5 rounded-2xl bg-[#0b0f1e]/90 hover:bg-[#12182d] border border-white/10 hover:border-indigo-500/40 transition group flex flex-col justify-between text-left shadow-lg"
+                    >
+                      <div className="flex items-center gap-2 text-indigo-400 mb-1">
+                        <Icon className="w-4 h-4" />
+                        <span className="text-xs font-semibold text-slate-300 group-hover:text-white">
+                          {card.title}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                        &ldquo;{card.prompt}&rdquo;
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            // CONVERSATION MESSAGES
+            currentMessages.map((msg) => {
+              const isUser = msg.sender === "user";
+              const isEditing = editingMsgId === msg.id;
+
+              return (
+                <div
+                  key={msg.id}
+                  className={`group flex flex-col ${
+                    isUser ? "items-end" : "items-start"
+                  }`}
+                >
+                  <div
+                    className={`flex items-start gap-3 max-w-[88%] md:max-w-[78%] ${
+                      isUser ? "flex-row-reverse" : "flex-row"
+                    }`}
+                  >
+                    {/* Persona Avatar on AI messages */}
+                    {!isUser && (
+                      <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white shrink-0 shadow-md shadow-indigo-600/30 mt-0.5">
+                        <Bot className="w-4 h-4" />
+                      </div>
+                    )}
+
+                    {/* Message Bubble */}
+                    <div className="space-y-1">
+                      {!isUser && (
+                        <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono pl-1">
+                          <span className="font-bold text-slate-300">{persona.name}</span>
+                          <span>· {msg.timestamp}</span>
+                          {msg.emotion && (
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                              {msg.emotion}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div
+                        className={`rounded-2xl p-4 text-sm leading-relaxed ${
+                          isUser
+                            ? "bg-gradient-to-r from-indigo-600 to-indigo-700 text-white rounded-tr-sm shadow-lg shadow-indigo-600/20"
+                            : "bg-[#0b0f1d] border border-white/10 text-slate-200 rounded-tl-sm shadow-md"
+                        }`}
+                      >
+                        {isEditing ? (
+                          <div className="space-y-2">
+                            <textarea
+                              rows={2}
+                              value={editingText}
+                              onChange={(e) => setEditingText(e.target.value)}
+                              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs"
+                            />
+                            <div className="flex items-center gap-2 justify-end">
+                              <button
+                                onClick={() => setEditingMsgId(null)}
+                                className="px-2.5 py-1 text-xs text-slate-400 hover:text-white"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                onClick={() => handleSaveEdit(msg.id)}
+                                className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="whitespace-pre-wrap">{msg.text}</p>
+                        )}
+                      </div>
+
+                      {/* Under-Message Action Buttons (Gemini Style) */}
+                      <div
+                        className={`flex items-center gap-2 pt-0.5 text-slate-500 ${
+                          isUser ? "justify-end" : "justify-start pl-1"
+                        }`}
+                      >
+                        {/* Audio Playback for AI */}
+                        {!isUser && (
+                          <button
+                            onClick={() => {
+                              if (isSpeakingAudio) stopAudioSpeaking();
+                              else {
+                                if (typeof window !== "undefined" && "speechSynthesis" in window) {
+                                  window.speechSynthesis.cancel();
+                                  const utt = new SpeechSynthesisUtterance(msg.text);
+                                  window.speechSynthesis.speak(utt);
+                                }
+                              }
+                            }}
+                            className="p-1 hover:text-indigo-300 transition"
+                            title="Play Voice Audio"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        {/* Copy Button */}
+                        <button
+                          onClick={() => handleCopy(msg.text, msg.id)}
+                          className="p-1 hover:text-slate-300 transition"
+                          title="Copy message"
+                        >
+                          {copiedId === msg.id ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+
+                        {/* Regenerate for last AI message */}
+                        {!isUser && (
+                          <button
+                            onClick={() => regenerateResponse(persona.id)}
+                            className="p-1 hover:text-indigo-300 transition"
+                            title="Regenerate reply"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        {/* Edit for user */}
+                        {isUser && !isEditing && (
+                          <button
+                            onClick={() => {
+                              setEditingMsgId(msg.id);
+                              setEditingText(msg.text);
+                            }}
+                            className="p-1 hover:text-slate-300 transition"
+                            title="Edit prompt"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        {/* Delete Message */}
+                        <button
+                          onClick={() => deleteMessage(persona.id, msg.id)}
+                          className="p-1 hover:text-rose-400 transition"
+                          title="Delete message"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+
+          {/* AI Thinking Indicator */}
+          {isAiThinking && (
+            <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#0b0f1d] border border-white/10 text-xs text-indigo-300 font-mono animate-pulse w-fit">
+              <Cpu className="w-4 h-4 animate-spin text-indigo-400" />
+              <span>{persona.name} is composing response...</span>
+            </div>
+          )}
+
+          <div ref={chatEndRef} />
+        </div>
+
+        {/* 4. FLOATING INPUT DOCK (Gemini Floating Pill) */}
+        <div className="p-3 md:p-4 pb-20 md:pb-4 shrink-0 bg-gradient-to-t from-[#070913] via-[#070913]/90 to-transparent">
+          <div className="max-w-3xl mx-auto space-y-2">
+            {/* System Voice Notice Toast (e.g. 'Microphone closed' or 'Wake phrase detected') */}
+            {systemVoiceNotice && (
+              <div className="p-2 px-3 rounded-xl bg-slate-900/90 border border-white/10 text-xs text-indigo-300 flex items-center gap-2 shadow-lg w-fit mx-auto animate-in fade-in duration-200">
+                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                <span>{systemVoiceNotice}</span>
               </div>
             )}
 
-            <div ref={chatEndRef} />
-          </div>
+            {/* Interim Voice Speech Banner (Only shown when mic is actively listening) */}
+            {isListening && (
+              <div className="p-2.5 rounded-2xl bg-indigo-950/90 border border-cyan-500/40 text-xs text-cyan-200 flex items-center justify-between shadow-xl shadow-cyan-500/10 animate-pulse">
+                <span className="flex items-center gap-2">
+                  <Mic className="w-3.5 h-3.5 text-cyan-400 animate-bounce" />
+                  <span>
+                    {interimTranscript
+                      ? `Listening: "${interimTranscript}"`
+                      : `Microphone active! Speak to ${persona.name} (or say "okay close" to mute)...`}
+                  </span>
+                </span>
+                <span className="text-[10px] text-cyan-400 font-mono font-bold bg-cyan-500/20 px-2 py-0.5 rounded-md">
+                  Active Mic
+                </span>
+              </div>
+            )}
 
-          {/* Quick Prompt Chips */}
-          <div className="px-4 py-2 border-t border-slate-800/60 bg-slate-900/30 flex gap-2 overflow-x-auto no-scrollbar">
-            {quickPrompts.map((chip) => (
+            {/* Floating Input Pill */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSend();
+              }}
+              className="relative flex items-center gap-2 p-1.5 md:p-2 rounded-2xl md:rounded-3xl bg-[#0d1222] border border-white/15 shadow-2xl shadow-black/80 focus-within:border-indigo-500/60 transition"
+            >
+              {/* Mic Toggle Button (By default OFF; say "Hey Maya" or click to activate; say "okay close" or click to stop) */}
               <button
-                key={chip}
-                onClick={() => handleSend(chip)}
-                className="shrink-0 px-3 py-1 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs text-slate-300 hover:text-white transition"
+                type="button"
+                onClick={toggleListening}
+                className={`p-2.5 rounded-xl transition ${
+                  isListening
+                    ? "bg-cyan-500/25 text-cyan-300 border border-cyan-500/40 shadow-lg shadow-cyan-500/25 animate-pulse"
+                    : "text-slate-400 hover:text-white hover:bg-white/5"
+                }`}
+                title={
+                  isListening
+                    ? "Microphone is ON. Click to mute or say 'okay close'"
+                    : `Microphone is OFF. Click to speak or say "${persona.wakePhrase}"`
+                }
               >
-                {chip}
+                {isListening ? (
+                  <Mic className="w-4 h-4 text-cyan-300" />
+                ) : (
+                  <MicOff className="w-4 h-4 text-slate-500 hover:text-slate-300" />
+                )}
               </button>
-            ))}
+
+              {/* Chat Input Field */}
+              <input
+                ref={inputRef}
+                type="text"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                placeholder={`Ask ${persona.name} (English, Bengali, or Banglish)...`}
+                className="flex-1 bg-transparent text-sm text-white placeholder:text-slate-500 focus:outline-none px-2"
+              />
+
+              {/* Send Button */}
+              <button
+                type="submit"
+                disabled={!inputText.trim() || isAiThinking}
+                className="w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white flex items-center justify-center shadow-md shadow-indigo-600/30 transition transform active:scale-95 shrink-0"
+                title="Send message"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            </form>
           </div>
-
-          {/* Input Bar with Mic button */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSend();
-            }}
-            className="p-3 border-t border-slate-800 bg-[#070b14] flex gap-2"
-          >
-            <button
-              type="button"
-              onClick={toggleListening}
-              className={`p-2.5 rounded-xl border transition ${
-                isListening
-                  ? "bg-rose-500/25 border-rose-500 text-rose-300 animate-pulse"
-                  : "bg-slate-900 border-slate-700 text-slate-400 hover:text-white"
-              }`}
-              title={isListening ? "Mic active (listening)" : "Click to speak"}
-            >
-              {isListening ? <Mic className="w-4 h-4 text-rose-400" /> : <MicOff className="w-4 h-4" />}
-            </button>
-
-            <input
-              type="text"
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              placeholder={`Message ${persona.name} (English, Bengali, or Banglish)...`}
-              className="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
-            />
-            <button
-              type="submit"
-              disabled={!inputText.trim() || isAiThinking}
-              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-sm font-semibold flex items-center gap-1.5 transition shadow-lg shadow-indigo-600/25"
-            >
-              <Send className="w-4 h-4" />
-              Send
-            </button>
-          </form>
         </div>
       </div>
+
+      {/* 5. HOLOGRAPHIC CHARACTER STAGE MODAL (Open via Eye/Sparkles Icon) */}
+      {isStageModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl animate-in fade-in duration-200">
+          <div className="relative w-full max-w-lg rounded-3xl bg-[#060810]/95 border border-white/15 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-cyan-400" />
+                <h3 className="font-bold text-sm text-white">
+                  {persona.name} · Holographic Neural Stage
+                </h3>
+              </div>
+              <button
+                onClick={() => setIsStageModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Live Hologram Character Stage */}
+            <div className="py-2">
+              <CharacterStage
+                persona={persona}
+                stageState={stageState}
+                emotion={emotion}
+                isSpeakingAudio={isSpeakingAudio}
+                onWakeUp={handleWakeUp}
+              />
+            </div>
+
+            {/* Quick Voice & Stand Controls */}
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/5">
+              <button
+                onClick={handleWakeUp}
+                className="py-2.5 px-3 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 font-semibold text-xs flex items-center justify-center gap-2 transition"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>Wake & Stand Up</span>
+              </button>
+              <button
+                onClick={() => {
+                  stopAudioSpeaking();
+                  setStageState("sleeping");
+                  setEmotion("neutral");
+                }}
+                className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs flex items-center justify-center gap-2 transition"
+              >
+                <Moon className="w-3.5 h-3.5" />
+                <span>Put to Rest</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

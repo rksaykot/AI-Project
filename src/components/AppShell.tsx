@@ -4,31 +4,44 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Activity,
   Bell,
+  Bot,
   Brain,
+  Cpu,
+  Database,
   Home,
-  MessageSquareHeart,
+  MessageSquare,
+  Phone,
   PhoneIncoming,
   PlusCircle,
+  Radio,
   Settings,
   Sparkles,
+  Zap,
 } from "lucide-react";
 import { useCompanion } from "@/context/CompanionContext";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", icon: Home },
-  { href: "/companion/maya", label: "Live Stage", icon: Sparkles },
+  { href: "/", label: "Overview", icon: Home },
+  { href: "/companion/maya", label: "Live Chat", icon: MessageSquare },
   { href: "/personas/new", label: "Persona Studio", icon: PlusCircle },
-  { href: "/interactions", label: "Calls & Hub", icon: PhoneIncoming },
-  { href: "/reminders", label: "Reminders", icon: Bell },
-  { href: "/memory", label: "Memory", icon: Brain },
+  { href: "/reminders", label: "Reminders & Alerts", icon: Bell },
+  { href: "/memory", label: "Long-Term Memory", icon: Brain },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { personas, interactions, triggerIncomingCall, triggerProactiveMessage } =
-    useCompanion();
+  const isCompanionChat = pathname.startsWith("/companion");
+  const {
+    personas,
+    interactions,
+    triggerIncomingCall,
+    triggerProactiveMessage,
+    lastModelUsed,
+    dbStatus,
+  } = useCompanion();
 
   const unreadCount = interactions.filter(
     (i) => i.status === "unread" || i.status === "missed"
@@ -36,22 +49,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const primaryPersona = personas[0];
 
   return (
-    <div className="min-h-screen bg-[#070910] text-slate-100 flex flex-col md:flex-row">
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 lg:w-72 md:flex-col md:fixed md:inset-y-0 border-r border-slate-800/80 bg-[#0b0f1a]/95 backdrop-blur-xl z-30">
-        <div className="p-5 border-b border-slate-800/80 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-            <MessageSquareHeart className="w-5 h-5 text-white" />
+    <div className="min-h-screen bg-[#05070e] text-slate-100 flex flex-col md:flex-row antialiased selection:bg-indigo-500/30 selection:text-white">
+      {/* DESKTOP SIDEBAR */}
+      <aside className="hidden md:flex md:w-64 lg:w-72 md:flex-col md:fixed md:inset-y-0 border-r border-white/10 bg-[#080b16]/95 backdrop-blur-2xl z-30 shadow-2xl shadow-black/80">
+        {/* Brand Header */}
+        <div className="p-5 border-b border-white/10 flex items-center gap-3 bg-gradient-to-r from-indigo-950/20 to-transparent">
+          <div className="relative w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-cyan-400 p-0.5 shadow-lg shadow-indigo-600/30 flex items-center justify-center">
+            <div className="w-full h-full bg-[#080b16] rounded-[14px] flex items-center justify-center">
+              <Bot className="w-5 h-5 text-indigo-400" />
+            </div>
           </div>
           <div>
-            <h1 className="font-semibold text-base tracking-tight text-white">
-              AuraCompanion
-            </h1>
-            <p className="text-xs text-slate-400">Personal AI Secretary</p>
+            <div className="flex items-center gap-1.5">
+              <h1 className="font-bold text-sm tracking-wide text-white">My Personal AI</h1>
+            </div>
+            <p className="text-[11px] text-slate-400 font-medium">Personal Assistant & Secretary</p>
           </div>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+        {/* Navigation Items */}
+        <nav className="flex-1 p-3.5 space-y-1 overflow-y-auto">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -62,18 +79,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                className={`flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold tracking-wide transition-all ${
                   isActive
-                    ? "bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 shadow-sm"
-                    : "text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent"
+                    ? "bg-gradient-to-r from-indigo-600/25 to-purple-600/15 text-white border border-indigo-500/40 shadow-lg shadow-indigo-600/10"
+                    : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
                 }`}
               >
                 <span className="flex items-center gap-3">
-                  <Icon className="w-4 h-4" />
-                  {item.label}
+                  <Icon
+                    className={`w-4 h-4 ${
+                      isActive ? "text-indigo-400" : "text-slate-400"
+                    }`}
+                  />
+                  <span>{item.label}</span>
                 </span>
-                {item.href === "/interactions" && unreadCount > 0 && (
-                  <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                {item.href === "/" && unreadCount > 0 && (
+                  <span className="px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
                     {unreadCount}
                   </span>
                 )}
@@ -84,83 +105,105 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Quick Simulator Controls in Sidebar */}
         {primaryPersona && (
-          <div className="p-4 m-3 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2.5">
-            <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
-              Quick Demo Triggers
-            </p>
+          <div className="p-4 m-3 rounded-2xl bg-slate-900/80 border border-white/10 space-y-2.5 backdrop-blur-xl">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase font-mono tracking-wider text-slate-400 font-bold flex items-center gap-1">
+                <Zap className="w-3 h-3 text-amber-400" /> Demo Simulator
+              </span>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            </div>
+
             <button
               onClick={() =>
                 triggerIncomingCall(
                   primaryPersona.id,
-                  "Quick afternoon check-in"
+                  "Scheduled Daily Care Call"
                 )
               }
-              className="w-full py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-medium flex items-center justify-center gap-2 transition"
+              className="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold flex items-center justify-center gap-2 transition"
             >
-              <PhoneIncoming className="w-3.5 h-3.5" />
-              Simulate Incoming Call
+              <Phone className="w-3.5 h-3.5" />
+              <span>Simulate Voice Call</span>
             </button>
+
             <button
               onClick={() =>
                 triggerProactiveMessage(
                   personas[1]?.id ?? primaryPersona.id,
-                  "Hey! Just checking in—have you taken a short break and had water?"
+                  "Hey! Taking a short break? Remember to hydrate and stretch!"
                 )
               }
-              className="w-full py-2 px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 text-xs font-medium flex items-center justify-center gap-2 transition"
+              className="w-full py-2 px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 text-xs font-semibold flex items-center justify-center gap-2 transition"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              Simulate Proactive Ping
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Simulate Proactive Ping</span>
             </button>
           </div>
         )}
       </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 md:pl-64 lg:pl-72 flex flex-col min-h-screen pb-20 md:pb-0">
-        {/* Top Mobile/Context Header */}
-        <header className="sticky top-0 z-20 h-14 px-4 md:px-8 border-b border-slate-800/80 bg-[#070910]/85 backdrop-blur-md flex items-center justify-between">
-          <div className="flex items-center gap-2.5 md:hidden">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-fuchsia-500 flex items-center justify-center">
-              <MessageSquareHeart className="w-4 h-4 text-white" />
+      {/* MAIN CONTENT AREA */}
+      <div
+        className={`flex-1 md:pl-64 lg:pl-72 flex flex-col min-h-screen ${
+          isCompanionChat ? "pb-16 md:pb-0 h-[100dvh] overflow-hidden" : "pb-20 md:pb-0"
+        }`}
+      >
+        {/* TOP SYSTEM STATUS BAR (Only shown on non-companion pages) */}
+        {!isCompanionChat && (
+          <header className="sticky top-0 z-20 h-14 px-4 md:px-8 border-b border-white/[0.08] bg-[#070913]/90 backdrop-blur-xl flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-cyan-400 flex items-center justify-center text-white shadow-md shadow-indigo-600/20">
+                <Bot className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="font-bold text-sm text-white tracking-tight">My Personal AI</span>
+                <span className="hidden sm:inline-block ml-2 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 font-mono">
+                  ● Online
+                </span>
+              </div>
             </div>
-            <span className="font-semibold text-sm text-white">AuraCompanion</span>
-          </div>
-          <div className="hidden md:flex items-center gap-2 text-xs text-slate-400">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Stage 1 Frontend Prototype · Mock State Active</span>
-          </div>
-          <div className="flex items-center gap-2">
-            {primaryPersona && (
-              <button
-                onClick={() => triggerIncomingCall(primaryPersona.id)}
-                className="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 flex items-center gap-1.5 transition"
-              >
-                <PhoneIncoming className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="hidden sm:inline">Test Call</span>
-              </button>
-            )}
-            <Link
-              href="/personas/new"
-              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white flex items-center gap-1.5 transition"
-            >
-              <PlusCircle className="w-3.5 h-3.5" />
-              <span>New Persona</span>
-            </Link>
-          </div>
-        </header>
 
-        <main className="flex-1 p-4 md:p-8 max-w-7xl w-full mx-auto">
+            <div className="flex items-center gap-2">
+              {primaryPersona && (
+                <button
+                  onClick={() => triggerIncomingCall(primaryPersona.id)}
+                  className="w-8 h-8 sm:w-auto sm:px-3 sm:py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                  title="Simulate Voice Call"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Call AI</span>
+                </button>
+              )}
+
+              <Link
+                href="/personas/new"
+                className="w-8 h-8 sm:w-auto sm:px-3 sm:py-1.5 rounded-xl bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                title="Create New Persona"
+              >
+                <PlusCircle className="w-4 h-4 text-indigo-400" />
+                <span className="hidden sm:inline">New Persona</span>
+              </Link>
+            </div>
+          </header>
+        )}
+
+        <main
+          className={`flex-1 w-full ${
+            isCompanionChat
+              ? "p-0 h-full overflow-hidden flex flex-col"
+              : "p-4 sm:p-6 md:p-8 max-w-5xl mx-auto pb-28 md:pb-12"
+          }`}
+        >
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-800 bg-[#0b0f1a]/95 backdrop-blur-xl px-2 py-1.5 flex items-center justify-around">
+      {/* MOBILE BOTTOM NAVIGATION BAR (Refined Floating Cyber Glass Dock) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-white/[0.08] bg-[#070914]/95 backdrop-blur-2xl px-3 py-2 flex items-center justify-around shadow-2xl">
         {[
           { href: "/", label: "Home", icon: Home },
-          { href: "/companion/maya", label: "Stage", icon: Sparkles },
-          { href: "/interactions", label: "Hub", icon: PhoneIncoming },
+          { href: "/companion/maya", label: "Live Chat", icon: MessageSquare },
+          { href: "/personas/new", label: "Studio", icon: PlusCircle },
           { href: "/reminders", label: "Remind", icon: Bell },
           { href: "/settings", label: "Settings", icon: Settings },
         ].map((item) => {
@@ -173,12 +216,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium transition ${
-                isActive ? "text-indigo-400" : "text-slate-400"
+              className={`relative flex flex-col items-center gap-1 px-3 py-1 rounded-xl text-[10px] font-medium transition-all ${
+                isActive
+                  ? "text-indigo-300 font-semibold"
+                  : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <Icon className="w-5 h-5" />
+              <div
+                className={`p-1.5 rounded-xl transition-all ${
+                  isActive
+                    ? "bg-indigo-600/20 text-indigo-300 shadow-md shadow-indigo-600/20"
+                    : ""
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+              </div>
               <span>{item.label}</span>
+              {isActive && (
+                <span className="absolute -bottom-0.5 w-1 h-1 rounded-full bg-indigo-400" />
+              )}
             </Link>
           );
         })}

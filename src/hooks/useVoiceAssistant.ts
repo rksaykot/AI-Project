@@ -5,7 +5,7 @@ import { Persona } from "@/types/companion";
 
 interface UseVoiceAssistantOptions {
   persona: Persona;
-  enabled?: boolean;
+  enabled?: boolean; // Wake-word background listener enabled
   isSleeping?: boolean;
   onWakeWordDetected?: () => void;
   onSpeechFinal?: (transcript: string) => void;
@@ -47,22 +47,29 @@ interface BrowserSpeechRecognition {
 
 export function useVoiceAssistant({
   persona,
-  enabled = false,
+  enabled = true,
   isSleeping = false,
   onWakeWordDetected,
   onSpeechFinal,
 }: UseVoiceAssistantOptions) {
   const [isSupported, setIsSupported] = useState(false);
-  const [isListening, setIsListening] = useState(false);
+  // By default: voice recording is OFF until user activates it or says "Hey [name]"
+  const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState("");
   const [wakePhraseDetected, setWakePhraseDetected] = useState(false);
   const [detectedPhraseText, setDetectedPhraseText] = useState("");
+  const [systemVoiceNotice, setSystemVoiceNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
-  const shouldListenRef = useRef(enabled);
+  const isVoiceActiveRef = useRef(isVoiceActive);
   const isSleepingRef = useRef(isSleeping);
   const personaRef = useRef(persona);
+  const enabledRef = useRef(enabled);
+
+  useEffect(() => {
+    isVoiceActiveRef.current = isVoiceActive;
+  }, [isVoiceActive]);
 
   useEffect(() => {
     personaRef.current = persona;
@@ -73,7 +80,7 @@ export function useVoiceAssistant({
   }, [isSleeping]);
 
   useEffect(() => {
-    shouldListenRef.current = enabled;
+    enabledRef.current = enabled;
   }, [enabled]);
 
   // Check browser support for Web Speech API
@@ -88,14 +95,13 @@ export function useVoiceAssistant({
     }
   }, []);
 
-  // Normalize phonetic & phrasing match for wake phrases
+  // Check if spoken phrase matches "Hey [name]"
   const matchesWakePhrase = useCallback((speech: string, targetPhrase: string) => {
     const cleanSpeech = speech.toLowerCase().replace(/[^a-z0-9\s]/g, "");
     const cleanTarget = targetPhrase.toLowerCase().replace(/[^a-z0-9\s]/g, "");
 
     if (cleanSpeech.includes(cleanTarget)) return true;
 
-    // Check individual name parts (e.g. if target is "Hey Maya", matches "hey maya", "maya", "ok maya", "hi maya")
     const words = cleanTarget.split(/\s+/).filter(Boolean);
     const mainName = words[words.length - 1]; // e.g. "maya", "brother", "mom"
     if (mainName && cleanSpeech.includes(mainName)) {
@@ -113,7 +119,24 @@ export function useVoiceAssistant({
     return false;
   }, []);
 
-  // Initialize and manage recognition instance
+  // Check if spoken phrase is a close/stop command
+  const matchesClosePhrase = useCallback((speech: string) => {
+    const clean = speech.toLowerCase().trim().replace(/[^a-z0-9\s]/g, "");
+    return (
+      clean.includes("okay close") ||
+      clean.includes("ok close") ||
+      clean.includes("close mic") ||
+      clean.includes("close") ||
+      clean.includes("stop") ||
+      clean.includes("okay stop") ||
+      clean.includes("stop listening") ||
+      clean.includes("mute") ||
+      clean.includes("thamo") ||
+      clean.includes("bondho koro")
+    );
+  }, []);
+
+  // Initialize browser speech recognition instance
   const initRecognition = useCallback(() => {
     if (typeof window === "undefined") return null;
 
@@ -133,7 +156,6 @@ export function useVoiceAssistant({
       rec.maxAlternatives = 1;
 
       rec.onstart = () => {
-        setIsListening(true);
         setErrorMsg(null);
       };
 
@@ -151,61 +173,75 @@ export function useVoiceAssistant({
           }
         }
 
-        setInterimTranscript(currentInterim || finalChunk);
-
         const fullSpoken = (finalChunk || currentInterim).trim();
+        if (!fullSpoken) return;
+
         const currentPersona = personaRef.current;
 
-        // 1. Check for wake phrase if persona is sleeping or idling
+        // 1. Check for CLOSE command ("okay close", "close", "stop")
+        if (matchesClosePhrase(fullSpoken)) {
+          setIsVoiceActive(false);
+          setInterimTranscript("");
+          setSystemVoiceNotice("Microphone closed (Okay close)");
+          setTimeout(() => setSystemVoiceNotice(null), 2500);
+          return;
+        }
+
+        // 2. Check for WAKE command ("Hey Maya", "Hey Mom", "Hey Brother")
         if (matchesWakePhrase(fullSpoken, currentPersona.wakePhrase)) {
           setWakePhraseDetected(true);
           setDetectedPhraseText(fullSpoken);
+          setIsVoiceActive(true); // TURN MIC ON!
 
           onWakeWordDetected?.();
 
-          // Flash wake phrase banner for 3 seconds
+          setSystemVoiceNotice(`Wake phrase detected: "${currentPersona.wakePhrase}"! Mic is listening.`);
           setTimeout(() => {
             setWakePhraseDetected(false);
-          }, 3200);
+            setSystemVoiceNotice(null);
+          }, 3000);
 
           setInterimTranscript("");
           return;
         }
 
-        // 2. If it's a final user speech turn and persona is awake, submit speech
-        if (finalChunk && !isSleepingRef.current) {
-          const cleanedText = finalChunk.trim();
-          if (cleanedText.length > 1) {
-            setInterimTranscript("");
-            onSpeechFinal?.(cleanedText);
+        // 3. If mic is currently active, capture speech
+        if (isVoiceActiveRef.current) {
+          setInterimTranscript(currentInterim || finalChunk);
+
+          if (finalChunk) {
+            const cleanedText = finalChunk.trim();
+            // Verify it wasn't just the wake phrase repeated
+            if (
+              cleanedText.length > 1 &&
+              !matchesWakePhrase(cleanedText, currentPersona.wakePhrase) &&
+              !matchesClosePhrase(cleanedText)
+            ) {
+              setInterimTranscript("");
+              onSpeechFinal?.(cleanedText);
+            }
           }
         }
       };
 
       rec.onerror = (e: SpeechRecognitionErrorEvent) => {
-        if (e.error === "no-speech") {
-          // Normal timeout waiting for speech, ignore
-          return;
-        }
+        if (e.error === "no-speech") return;
         if (e.error === "not-allowed" || e.error === "service-not-allowed") {
           setErrorMsg("Microphone access was denied. Please allow microphone permissions.");
-          setIsListening(false);
-          shouldListenRef.current = false;
+          setIsVoiceActive(false);
         } else {
           setErrorMsg(`Voice recognition: ${e.error}`);
         }
       };
 
       rec.onend = () => {
-        // Auto-restart if user still wants it enabled
-        if (shouldListenRef.current) {
+        // If wake detection is enabled or voice is active, keep background listening alive
+        if (enabledRef.current || isVoiceActiveRef.current) {
           try {
             rec.start();
           } catch {
-            setIsListening(false);
+            // Wait for next interaction
           }
-        } else {
-          setIsListening(false);
         }
       };
 
@@ -214,92 +250,74 @@ export function useVoiceAssistant({
       console.warn("Could not construct SpeechRecognition:", err);
       return null;
     }
-  }, [matchesWakePhrase, onWakeWordDetected, onSpeechFinal]);
+  }, [matchesWakePhrase, matchesClosePhrase, onWakeWordDetected, onSpeechFinal]);
 
-  // Start / stop based on enabled prop
+  // Keep recognition instance alive for wake detection or active turn
   useEffect(() => {
-    if (enabled && isSupported) {
-      shouldListenRef.current = true;
-      if (!recognitionRef.current) {
-        recognitionRef.current = initRecognition();
-      }
-      try {
-        recognitionRef.current?.start();
-      } catch {
-        // Already started or busy
-      }
-    } else {
-      shouldListenRef.current = false;
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // Already stopped
-      }
-      setIsListening(false);
+    if (!isSupported) return;
+
+    if (!recognitionRef.current) {
+      recognitionRef.current = initRecognition();
     }
 
+    try {
+      recognitionRef.current?.start();
+    } catch {}
+
     return () => {
-      shouldListenRef.current = false;
       try {
         recognitionRef.current?.stop();
       } catch {}
     };
-  }, [enabled, isSupported, initRecognition]);
+  }, [isSupported, initRecognition]);
 
+  // Manual Toggle: click mic icon to immediately turn ON or OFF
   const toggleListening = useCallback(() => {
     if (!isSupported) {
-      setErrorMsg("Web Speech API is not supported in this browser. Use manual simulation.");
+      setErrorMsg("Web Speech API is not supported in this browser.");
       return;
     }
 
-    if (isListening) {
-      shouldListenRef.current = false;
-      recognitionRef.current?.stop();
-      setIsListening(false);
+    if (isVoiceActive) {
+      // Turn OFF
+      setIsVoiceActive(false);
+      setInterimTranscript("");
+      setSystemVoiceNotice("Microphone turned off");
+      setTimeout(() => setSystemVoiceNotice(null), 2000);
     } else {
-      shouldListenRef.current = true;
-      if (!recognitionRef.current) {
-        recognitionRef.current = initRecognition();
-      }
+      // Turn ON
+      setIsVoiceActive(true);
+      setSystemVoiceNotice("Microphone active! Speak now...");
+      setTimeout(() => setSystemVoiceNotice(null), 2500);
+
       try {
         recognitionRef.current?.start();
-      } catch (e) {
-        console.warn("Failed to start voice recognition:", e);
-      }
+      } catch {}
     }
-  }, [isListening, isSupported, initRecognition]);
+  }, [isVoiceActive, isSupported]);
 
-  // Simulation fallback trigger for testing wake words with 1 click
-  const simulateWakeWord = useCallback(() => {
-    setWakePhraseDetected(true);
-    setDetectedPhraseText(persona.wakePhrase);
-    onWakeWordDetected?.();
-    setTimeout(() => {
-      setWakePhraseDetected(false);
-    }, 3200);
-  }, [persona.wakePhrase, onWakeWordDetected]);
+  const stopListening = useCallback(() => {
+    setIsVoiceActive(false);
+    setInterimTranscript("");
+  }, []);
 
-  // Simulation fallback trigger for speech turn
-  const simulateSpeechInput = useCallback(
-    (text: string) => {
-      setInterimTranscript(text);
-      setTimeout(() => {
-        setInterimTranscript("");
-        onSpeechFinal?.(text);
-      }, 700);
-    },
-    [onSpeechFinal]
-  );
+  const startListening = useCallback(() => {
+    setIsVoiceActive(true);
+    try {
+      recognitionRef.current?.start();
+    } catch {}
+  }, []);
 
   return {
     isSupported,
-    isListening,
+    isListening: isVoiceActive, // true ONLY when mic is actively listening/recording speech
     interimTranscript,
     wakePhraseDetected,
     detectedPhraseText,
+    systemVoiceNotice,
     errorMsg,
     toggleListening,
-    simulateWakeWord,
-    simulateSpeechInput,
+    stopListening,
+    startListening,
   };
 }

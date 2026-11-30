@@ -147,8 +147,10 @@ export function ProactiveWatcher() {
       }
     };
 
+    window.addEventListener("mypersonalai:simulate-trigger", handleCustomTrigger);
     window.addEventListener("auracompanion:simulate-trigger", handleCustomTrigger);
     return () => {
+      window.removeEventListener("mypersonalai:simulate-trigger", handleCustomTrigger);
       window.removeEventListener("auracompanion:simulate-trigger", handleCustomTrigger);
     };
   }, [checkTriggers]);
