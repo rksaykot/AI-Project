@@ -1,518 +1,695 @@
 "use client";
 
-import React, { useEffect, useRef, useState, useCallback } from "react";
+/**
+ * CallOverlayModal – interrupt-first real call experience
+ *
+ * Design contract:
+ *  • Mic is ALWAYS live while the call is connected (unless user mutes it).
+ *  • When user starts speaking while AI is talking → AI is interrupted immediately,
+ *    mic keeps capturing, silence-debounce fires, AI replies.
+ *  • Turn flow:  AI speaks  →  mic always open (hears user)
+ *                              ↓ user speaks (AI interrupted if needed)
+ *                              ↓ 1.2 s silence → send transcript → AI replies
+ *  • No manual button press needed for a hands-free real-call feel.
+ */
+
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   Bot,
-  Check,
   MessageSquare,
   Mic,
   MicOff,
   Phone,
   PhoneOff,
-  Radio,
   Send,
   Sparkles,
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from "lucide-react";
 import { useCompanion } from "@/context/CompanionContext";
 import { AVATAR_STYLES } from "@/data/mockCompanions";
 import { speakPersonaResponse, stopSpeaking } from "@/lib/voicePlayer";
 import { stopRingtone } from "@/lib/ringtone";
 
+/* ─── Types ─────────────────────────────────────────────────── */
 interface BrowserSpeechRecognition {
   continuous: boolean;
   interimResults: boolean;
   lang: string;
   maxAlternatives: number;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
+  start(): void;
+  stop(): void;
+  abort(): void;
   onstart: (() => void) | null;
   onresult: ((event: any) => void) | null;
   onerror: ((event: any) => void) | null;
   onend: (() => void) | null;
 }
 
+type CallPhase =
+  | "ringing"       // incoming ring, not yet accepted
+  | "proactive"     // proactive message modal, not a voice call
+  | "listening"     // mic live, waiting for user to speak
+  | "user_speaking" // user is actively speaking
+  | "ai_thinking"   // sent to Gemini, awaiting reply
+  | "ai_speaking";  // AI TTS is playing
+
+/* ─── Component ─────────────────────────────────────────────── */
 export function CallOverlayModal() {
   const router = useRouter();
-  const { activeOverlay, personas, dismissOverlay, sendMessageToPersona } = useCompanion();
-  
-  const [callAccepted, setCallAccepted] = useState(false);
+  const { activeOverlay, personas, dismissOverlay, sendMessageToPersona } =
+    useCompanion();
+
+  /* ── UI State ────────────────────────────────────────────── */
+  const [phase, setPhase] = useState<CallPhase>("ringing");
   const [callSeconds, setCallSeconds] = useState(0);
-  const [callSpokenText, setCallSpokenText] = useState("");
-  const [userSpokenText, setUserSpokenText] = useState("");
+  const [aiText, setAiText] = useState("");
+  const [userInterimText, setUserInterimText] = useState("");
+  const [userFinalText, setUserFinalText] = useState("");
   const [replyDraft, setReplyDraft] = useState("");
-  
-  const [isSpeakingAi, setIsSpeakingAi] = useState(false);
-  const [isAiThinking, setIsAiThinking] = useState(false);
   const [isMicMuted, setIsMicMuted] = useState(false);
   const [isSpeakerMuted, setIsSpeakerMuted] = useState(false);
-  const [isListeningUser, setIsListeningUser] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(true);
+  const [interruptFired, setInterruptFired] = useState(false);
 
+  /* ── Refs (not re-render sensitive) ─────────────────────── */
+  const phaseRef = useRef<CallPhase>("ringing");
+  const isMicMutedRef = useRef(false);
+  const isSpeakerMutedRef = useRef(false);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
-  const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const isSpeakingAiRef = useRef(isSpeakingAi);
-  const isMicMutedRef = useRef(isMicMuted);
-  const callAcceptedRef = useRef(callAccepted);
+  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const accumulatedRef = useRef(""); // words captured so far in this user turn
+  const isRecognitionRunningRef = useRef(false);
 
-  useEffect(() => {
-    isSpeakingAiRef.current = isSpeakingAi;
-  }, [isSpeakingAi]);
+  /* Keep refs in sync */
+  const setPhaseSync = (p: CallPhase) => {
+    phaseRef.current = p;
+    setPhase(p);
+  };
 
-  useEffect(() => {
-    isMicMutedRef.current = isMicMuted;
-  }, [isMicMuted]);
+  /* ─── Helpers ───────────────────────────────────────────── */
+  const formatTimer = (sec: number) => {
+    const m = Math.floor(sec / 60).toString().padStart(2, "0");
+    const s = (sec % 60).toString().padStart(2, "0");
+    return `${m}:${s}`;
+  };
 
-  useEffect(() => {
-    callAcceptedRef.current = callAccepted;
-  }, [callAccepted]);
+  const clearSilenceTimer = () => {
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  };
 
-  // Reset state on new overlay
+  /* ─── Persona lookup ─────────────────────────────────────── */
+  const persona =
+    personas.find((p) => p.id === activeOverlay?.personaId) ?? personas[0];
+  const avatarStyle =
+    AVATAR_STYLES.find((a) => a.id === persona?.avatarPreset) ?? AVATAR_STYLES[0];
+
+  /* ─── Reset on new overlay ───────────────────────────────── */
   useEffect(() => {
-    setCallAccepted(false);
+    setPhaseSync(
+      activeOverlay?.type === "incoming_call" ? "ringing" : "proactive"
+    );
     setCallSeconds(0);
+    setAiText(activeOverlay?.messageText ?? "");
+    setUserInterimText("");
+    setUserFinalText("");
     setReplyDraft("");
-    setUserSpokenText("");
-    setIsSpeakingAi(false);
-    setIsAiThinking(false);
-    setIsListeningUser(false);
-    setCallSpokenText(activeOverlay?.messageText || "");
-  }, [activeOverlay?.id, activeOverlay?.messageText]);
+    setInterruptFired(false);
+    accumulatedRef.current = "";
+  }, [activeOverlay?.id]);
 
-  // In-Call Timer
+  /* ─── Call timer ─────────────────────────────────────────── */
   useEffect(() => {
-    if (!callAccepted) return;
-    const timer = setInterval(() => {
-      setCallSeconds((s) => s + 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [callAccepted]);
+    const isLive =
+      phase !== "ringing" && phase !== "proactive";
+    if (!isLive) return;
+    const t = setInterval(() => setCallSeconds((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [phase]);
 
-  // Cleanup on unmount
+  /* ─── Cleanup on unmount ─────────────────────────────────── */
   useEffect(() => {
     return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {}
-      }
-      if (silenceTimerRef.current) {
-        clearTimeout(silenceTimerRef.current);
-      }
+      clearSilenceTimer();
+      try { recognitionRef.current?.abort(); } catch {}
       stopSpeaking();
       stopRingtone();
     };
   }, []);
 
-  const persona =
-    personas.find((p) => p.id === activeOverlay?.personaId) ?? personas[0];
-  const avatarStyle =
-    AVATAR_STYLES.find((a) => a.id === persona?.avatarPreset) ??
-    AVATAR_STYLES[0];
-
-  const formatTimer = (sec: number) => {
-    const m = Math.floor(sec / 60)
-      .toString()
-      .padStart(2, "0");
-    const s = (sec % 60).toString().padStart(2, "0");
-    return `${m}:${s}`;
-  };
-
-  // Speak AI response and re-arm microphone when done
-  const playVoice = useCallback(
-    async (text: string) => {
-      if (isSpeakerMuted || !persona) {
-        setIsSpeakingAi(false);
-        // Start listening even if muted speaker
-        startSpeechRecognition();
-        return;
-      }
-
-      // Pause mic while AI speaks to avoid feedback echo
-      stopSpeechRecognition();
-      setIsSpeakingAi(true);
-
-      await speakPersonaResponse({
-        text,
-        persona,
-        autoSpeakEnabled: true,
-        onStart: () => setIsSpeakingAi(true),
-        onEnd: () => {
-          setIsSpeakingAi(false);
-          // When AI finishes speaking, open the user's mic for hands-free reply
-          if (callAcceptedRef.current && !isMicMutedRef.current) {
-            startSpeechRecognition();
-          }
-        },
-      });
-    },
-    [isSpeakerMuted, persona]
-  );
-
-  // Send reply (voice or typed) to AI
-  const handleCallReply = useCallback(
-    async (textToSend: string) => {
-      if (!textToSend.trim() || !persona) return;
-      
-      stopSpeechRecognition();
-      setReplyDraft("");
-      setIsAiThinking(true);
-      setUserSpokenText(textToSend);
-
-      try {
-        const result = await sendMessageToPersona(persona.id, textToSend, {
-          viaVoice: true,
-        });
-        setCallSpokenText(result.replyText);
-        setIsAiThinking(false);
-        playVoice(result.replyText);
-      } catch (err) {
-        console.warn("[CallOverlay] Reply error:", err);
-        setIsAiThinking(false);
-        const fallback = "I hear you! Let's keep talking.";
-        setCallSpokenText(fallback);
-        playVoice(fallback);
-      }
-    },
-    [persona, sendMessageToPersona, playVoice]
-  );
-
-  // Speech Recognition Controller
-  const startSpeechRecognition = useCallback(() => {
-    if (typeof window === "undefined" || isSpeakingAiRef.current || isMicMutedRef.current) {
-      return;
-    }
+  /* ═══════════════════════════════════════════════════════════
+     SPEECH RECOGNITION ENGINE
+     Always-on while call is live; mic captures even during AI speech.
+     Interrupt = user speaks while AI is speaking → stopSpeaking() → reply.
+  ═══════════════════════════════════════════════════════════ */
+  const startMic = useCallback(() => {
+    if (typeof window === "undefined" || isMicMutedRef.current) return;
+    if (isRecognitionRunningRef.current) return; // already running
 
     const win = window as any;
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setSpeechSupported(false);
-      return;
-    }
+    if (!SpeechRec) { setSpeechSupported(false); return; }
 
     try {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {}
-      }
+      const rec: BrowserSpeechRecognition = new SpeechRec();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = "en-US";
+      rec.maxAlternatives = 1;
+      recognitionRef.current = rec;
 
-      const recognition: BrowserSpeechRecognition = new SpeechRec();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = "en-US";
-      recognition.maxAlternatives = 1;
-
-      let accumulated = "";
-
-      recognition.onstart = () => {
-        setIsListeningUser(true);
+      rec.onstart = () => {
+        isRecognitionRunningRef.current = true;
       };
 
-      recognition.onresult = (event: any) => {
-        if (isSpeakingAiRef.current) return;
+      rec.onresult = (event: any) => {
+        const currentPhase = phaseRef.current;
+
+        // If AI is speaking and user just spoke → interrupt immediately
+        if (currentPhase === "ai_speaking") {
+          stopSpeaking();             // cut AI voice
+          setInterruptFired(true);
+          setPhaseSync("user_speaking");
+          setTimeout(() => setInterruptFired(false), 1500);
+        }
+
+        // Don't capture speech while AI is thinking (avoid stale turns)
+        if (currentPhase === "ai_thinking") return;
 
         let interim = "";
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const res = event.results[i];
-          const transcript = res[0]?.transcript || "";
+          const t = res[0]?.transcript ?? "";
           if (res.isFinal) {
-            accumulated += " " + transcript;
+            accumulatedRef.current += " " + t;
           } else {
-            interim += transcript;
+            interim = t;
           }
         }
 
-        const currentSpeech = (accumulated + " " + interim).trim();
-        if (currentSpeech) {
-          setUserSpokenText(currentSpeech);
+        const full = (accumulatedRef.current + " " + interim).trim();
+        if (full) {
+          setUserInterimText(full);
+          setPhaseSync("user_speaking");
 
-          // Reset silence debounce timer: When user pauses for 1.3s, send automatically!
-          if (silenceTimerRef.current) {
-            clearTimeout(silenceTimerRef.current);
-          }
+          // Restart silence debounce: 1.2 s of silence → send
+          clearSilenceTimer();
           silenceTimerRef.current = setTimeout(() => {
-            if (currentSpeech.trim() && !isSpeakingAiRef.current) {
-              handleCallReply(currentSpeech.trim());
-              accumulated = "";
+            const toSend = accumulatedRef.current.trim();
+            if (toSend) {
+              accumulatedRef.current = "";
+              setUserFinalText(toSend);
+              setUserInterimText("");
+              dispatchReply(toSend);
             }
-          }, 1300);
+          }, 1200);
         }
       };
 
-      recognition.onerror = (event: any) => {
-        if (event.error !== "no-speech") {
-          console.warn("[CallVoice] Speech error:", event.error);
+      rec.onerror = (event: any) => {
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          setSpeechSupported(false);
+        }
+        // For aborted / no-speech → let onend restart
+      };
+
+      rec.onend = () => {
+        isRecognitionRunningRef.current = false;
+        recognitionRef.current = null;
+        // Auto-restart unless call ended / muted / thinking
+        const p = phaseRef.current;
+        if (
+          p !== "ringing" &&
+          p !== "proactive" &&
+          p !== "ai_thinking" &&
+          !isMicMutedRef.current
+        ) {
+          setTimeout(() => startMic(), 150);
         }
       };
 
-      recognition.onend = () => {
-        setIsListeningUser(false);
-        // Automatically restart if call is still active and AI is not speaking
-        if (callAcceptedRef.current && !isSpeakingAiRef.current && !isMicMutedRef.current) {
-          try {
-            recognition.start();
-          } catch {}
-        }
-      };
-
-      recognition.start();
-      recognitionRef.current = recognition;
+      rec.start();
     } catch (e) {
-      console.warn("[CallVoice] Failed to start recognition:", e);
+      console.warn("[CallMic] start failed:", e);
+      isRecognitionRunningRef.current = false;
     }
-  }, [handleCallReply]);
+  }, []); // stable – only refs used inside
 
-  const stopSpeechRecognition = useCallback(() => {
-    if (silenceTimerRef.current) {
-      clearTimeout(silenceTimerRef.current);
-      silenceTimerRef.current = null;
-    }
+  const stopMic = useCallback(() => {
+    clearSilenceTimer();
     if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {}
-      setIsListeningUser(false);
+      try { recognitionRef.current.abort(); } catch {}
+      recognitionRef.current = null;
     }
+    isRecognitionRunningRef.current = false;
   }, []);
 
-  const toggleMicMute = () => {
-    if (isMicMuted) {
-      setIsMicMuted(false);
-      isMicMutedRef.current = false;
-      if (!isSpeakingAi) {
-        startSpeechRecognition();
-      }
-    } else {
-      setIsMicMuted(true);
-      isMicMutedRef.current = true;
-      stopSpeechRecognition();
-    }
-  };
+  /* ═══════════════════════════════════════════════════════════
+     AI REPLY PIPELINE
+  ═══════════════════════════════════════════════════════════ */
+  // dispatchReply is called from inside a timeout/rec callback;
+  // we store it in a ref so the closure always has the latest version.
+  const dispatchReplyRef = useRef<(text: string) => void>(() => {});
 
+  const dispatchReply = useCallback(
+    (text: string) => dispatchReplyRef.current(text),
+    []
+  );
+
+  useEffect(() => {
+    dispatchReplyRef.current = async (text: string) => {
+      if (!text.trim() || !persona) return;
+
+      setPhaseSync("ai_thinking");
+      // Keep mic off while thinking to avoid echo
+      stopMic();
+
+      try {
+        const result = await sendMessageToPersona(persona.id, text, {
+          viaVoice: true,
+        });
+        const reply = result.replyText;
+        setAiText(reply);
+        setPhaseSync("ai_speaking");
+
+        if (!isSpeakerMutedRef.current) {
+          await speakPersonaResponse({
+            text: reply,
+            persona,
+            autoSpeakEnabled: true,
+            onStart: () => setPhaseSync("ai_speaking"),
+            onEnd: () => {
+              setPhaseSync("listening");
+              // Re-arm mic after AI finishes speaking
+              if (!isMicMutedRef.current) startMic();
+            },
+          });
+        } else {
+          // Speaker muted → skip TTS, go straight to listening
+          setPhaseSync("listening");
+          if (!isMicMutedRef.current) startMic();
+        }
+      } catch (err) {
+        console.warn("[CallOverlay] reply error:", err);
+        const fallback = "I hear you! Go on.";
+        setAiText(fallback);
+        setPhaseSync("ai_speaking");
+        await speakPersonaResponse({
+          text: fallback,
+          persona: persona!,
+          autoSpeakEnabled: true,
+          onEnd: () => {
+            setPhaseSync("listening");
+            if (!isMicMutedRef.current) startMic();
+          },
+        });
+      }
+    };
+  }, [persona, sendMessageToPersona, startMic, stopMic]);
+
+  /* ═══════════════════════════════════════════════════════════
+     CALL ACCEPT
+  ═══════════════════════════════════════════════════════════ */
+  const handleAcceptCall = useCallback(() => {
+    stopRingtone();
+    const greeting = aiText || activeOverlay?.messageText || "";
+    setAiText(greeting);
+    setPhaseSync("ai_speaking");
+
+    speakPersonaResponse({
+      text: greeting,
+      persona: persona!,
+      autoSpeakEnabled: true,
+      onStart: () => setPhaseSync("ai_speaking"),
+      onEnd: () => {
+        setPhaseSync("listening");
+        if (!isMicMutedRef.current) startMic();
+      },
+    });
+  }, [aiText, activeOverlay?.messageText, persona, startMic]);
+
+  /* ═══════════════════════════════════════════════════════════
+     CALL END / DECLINE
+  ═══════════════════════════════════════════════════════════ */
   const handleEndCall = () => {
-    stopSpeechRecognition();
+    stopMic();
     stopRingtone();
     stopSpeaking();
     dismissOverlay("answered");
   };
 
   const handleDecline = () => {
-    stopSpeechRecognition();
+    stopMic();
     stopRingtone();
     stopSpeaking();
     dismissOverlay("declined");
   };
 
+  /* ─── Mic mute toggle ─────────────────────────────────────── */
+  const toggleMic = () => {
+    const nextMuted = !isMicMuted;
+    isMicMutedRef.current = nextMuted;
+    setIsMicMuted(nextMuted);
+    if (nextMuted) {
+      stopMic();
+    } else if (phaseRef.current !== "ai_thinking") {
+      startMic();
+    }
+  };
+
+  /* ─── Speaker mute ─────────────────────────────────────────── */
+  const toggleSpeaker = () => {
+    const next = !isSpeakerMuted;
+    isSpeakerMutedRef.current = next;
+    setIsSpeakerMuted(next);
+    if (next) stopSpeaking();
+  };
+
+  /* ─── Text send (typed fallback) ─────────────────────────── */
+  const handleTextSend = () => {
+    if (!replyDraft.trim() || phase === "ai_thinking") return;
+    const text = replyDraft.trim();
+    setReplyDraft("");
+    setUserFinalText(text);
+    if (phase === "ai_speaking") {
+      stopSpeaking();
+    }
+    dispatchReply(text);
+  };
+
   if (!activeOverlay || !persona) return null;
 
+  /* ─── Derived display helpers ─────────────────────────────── */
+  const isConnected = phase !== "ringing" && phase !== "proactive";
+  const isAiSpeaking = phase === "ai_speaking";
+  const isAiThinking = phase === "ai_thinking";
+  const isUserSpeaking = phase === "user_speaking";
+  const isListening = phase === "listening";
+
+  /* Status bar label */
+  let statusLabel = "";
+  let statusColor = "text-slate-400";
+  if (isAiSpeaking) {
+    statusLabel = `${persona.name} is speaking...`;
+    statusColor = "text-cyan-300";
+  } else if (isAiThinking) {
+    statusLabel = "Processing your message...";
+    statusColor = "text-indigo-300";
+  } else if (isUserSpeaking) {
+    statusLabel = "Listening to you...";
+    statusColor = "text-emerald-300";
+  } else if (isListening) {
+    statusLabel = "Mic active – speak anytime";
+    statusColor = "text-emerald-400";
+  }
+
+  /* ─── Render ─────────────────────────────────────────────── */
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xl animate-in fade-in duration-200">
-      <div className="w-full max-w-md rounded-3xl bg-[#060810]/95 border border-white/15 shadow-2xl shadow-black/90 overflow-hidden">
-        {/* Top Header */}
-        <div className="px-6 pt-5 pb-3 flex items-center justify-between border-b border-white/10">
+      <div className="w-full max-w-sm rounded-3xl bg-[#060810]/97 border border-white/15 shadow-2xl shadow-black/90 overflow-hidden">
+
+        {/* ── Header ───────────────────────────────────────── */}
+        <div className="px-5 pt-5 pb-3 flex items-center justify-between border-b border-white/[0.08]">
           <div className="flex items-center gap-2 text-xs font-semibold text-indigo-300">
-            <Sparkles className="w-4 h-4 text-indigo-400" />
+            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
             <span>
-              {activeOverlay.type === "incoming_call"
-                ? callAccepted
-                  ? "Live Connected Call (Hands-Free Voice)"
-                  : "Incoming Companion Call"
-                : "Proactive Companion Check-In"}
+              {phase === "ringing"
+                ? "Incoming Companion Call"
+                : phase === "proactive"
+                ? "Proactive Check-In"
+                : "Live Call – Hands-Free"}
             </span>
           </div>
           <button
             onClick={handleDecline}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
-            aria-label="Close overlay"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Modal Center Body */}
-        <div className="p-6 flex flex-col items-center text-center space-y-4">
-          {/* Avatar Holographic Core */}
+        {/* ── Body ─────────────────────────────────────────── */}
+        <div className="p-5 flex flex-col items-center gap-4">
+
+          {/* Avatar ──────────────────────────────────────── */}
           <div className="relative">
-            {!callAccepted && activeOverlay.type === "incoming_call" && (
-              <span className="absolute inset-0 rounded-full bg-emerald-400/40 animate-ping opacity-60" />
+            {/* Ringing ring */}
+            {phase === "ringing" && (
+              <span className="absolute inset-0 rounded-full bg-emerald-400/40 animate-ping opacity-70" />
             )}
+            {/* Interrupt flash ring */}
+            {interruptFired && (
+              <span className="absolute -inset-2 rounded-full border-2 border-amber-400 animate-ping opacity-80" />
+            )}
+
             <div
-              className={`relative w-24 h-24 rounded-3xl bg-gradient-to-tr ${avatarStyle.gradient} p-0.5 shadow-2xl ring-2 ${avatarStyle.ringColor} ${
-                isSpeakingAi ? "scale-105 shadow-[0_0_35px_rgba(34,211,238,0.7)]" : ""
-              } transition-all flex items-center justify-center`}
+              className={`relative w-24 h-24 rounded-3xl bg-gradient-to-tr ${avatarStyle.gradient} p-0.5 shadow-2xl ring-2 ${avatarStyle.ringColor} transition-all duration-300 ${
+                isAiSpeaking
+                  ? "scale-105 shadow-[0_0_30px_rgba(99,102,241,0.6)]"
+                  : isUserSpeaking
+                  ? "scale-103 shadow-[0_0_20px_rgba(16,185,129,0.5)]"
+                  : ""
+              }`}
             >
-              <div className="w-full h-full rounded-[22px] bg-[#070a14] flex flex-col items-center justify-center">
-                <Bot className="w-10 h-10 text-cyan-300 drop-shadow-[0_0_12px_rgba(34,211,238,0.8)]" />
-                {isSpeakingAi ? (
-                  <div className="flex items-center gap-1 mt-1">
-                    <span className="w-1 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                    <span className="w-1 h-3 rounded-full bg-indigo-400 animate-pulse delay-75" />
-                    <span className="w-1 h-1.5 rounded-full bg-violet-400 animate-pulse delay-150" />
+              <div className="w-full h-full rounded-[22px] bg-[#070a14] flex flex-col items-center justify-center gap-1">
+                <Bot className="w-9 h-9 text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.8)]" />
+
+                {/* Voice waveform bars */}
+                {isAiSpeaking && (
+                  <div className="flex items-center gap-0.5">
+                    {[2, 3.5, 5, 3.5, 2].map((h, i) => (
+                      <span
+                        key={i}
+                        className="w-0.5 rounded-full bg-cyan-400"
+                        style={{
+                          height: `${h * 2}px`,
+                          animation: `pulse ${0.4 + i * 0.12}s ease-in-out infinite alternate`,
+                        }}
+                      />
+                    ))}
                   </div>
-                ) : isListeningUser ? (
-                  <div className="flex items-center gap-1 mt-1">
-                    <span className="w-1 h-2.5 rounded-full bg-emerald-400 animate-bounce" />
-                    <span className="w-1 h-4 rounded-full bg-emerald-300 animate-bounce delay-100" />
-                    <span className="w-1 h-2.5 rounded-full bg-emerald-400 animate-bounce delay-200" />
+                )}
+                {isUserSpeaking && (
+                  <div className="flex items-center gap-0.5">
+                    {[2, 4, 6, 4, 2].map((h, i) => (
+                      <span
+                        key={i}
+                        className="w-0.5 rounded-full bg-emerald-400"
+                        style={{
+                          height: `${h * 2}px`,
+                          animation: `bounce ${0.3 + i * 0.1}s ease-in-out infinite alternate`,
+                        }}
+                      />
+                    ))}
                   </div>
-                ) : null}
+                )}
+                {isAiThinking && (
+                  <div className="flex items-center gap-0.5">
+                    {[1, 1, 1].map((_, i) => (
+                      <span
+                        key={i}
+                        className="w-1 h-1 rounded-full bg-indigo-400 animate-bounce"
+                        style={{ animationDelay: `${i * 0.15}s` }}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>
 
-          {/* Caller Info & Duration */}
-          <div>
-            <h3 className="text-xl font-bold text-white tracking-tight">{persona.name}</h3>
+          {/* Name & Timer ───────────────────────────────── */}
+          <div className="text-center">
+            <h3 className="text-xl font-bold text-white tracking-tight">
+              {persona.name}
+            </h3>
             <p className="text-xs text-slate-400 mt-0.5">
               {persona.relationship} · {activeOverlay.reason}
             </p>
-            {callAccepted && (
-              <p className="text-xs font-mono text-emerald-400 mt-1.5 font-bold flex items-center justify-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>{formatTimer(callSeconds)} · Voice Channel Active</span>
+            {isConnected && (
+              <p className={`text-xs font-mono mt-1.5 font-semibold flex items-center justify-center gap-1.5 ${statusColor}`}>
+                <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
+                {formatTimer(callSeconds)} · {statusLabel}
               </p>
             )}
           </div>
 
-          {/* Live Dialogue Exchange Box */}
-          <div className="w-full rounded-2xl bg-slate-900/90 border border-white/10 p-4 text-xs text-slate-200 leading-relaxed text-left space-y-2.5 shadow-inner">
-            {/* AI Speech Bubble */}
+          {/* Interrupt hint (brief flash) ────────────────── */}
+          {interruptFired && (
+            <div className="w-full flex items-center justify-center gap-2 py-1 px-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold animate-pulse">
+              <Zap className="w-3.5 h-3.5" />
+              <span>Interrupted – listening to you now</span>
+            </div>
+          )}
+
+          {/* Dialogue box ───────────────────────────────── */}
+          <div className="w-full rounded-2xl bg-slate-900/90 border border-white/[0.08] p-4 space-y-3 text-left shadow-inner">
+            {/* AI bubble */}
             <div>
               <div className="text-[10px] uppercase font-bold text-indigo-400 mb-1 flex items-center justify-between">
                 <span>{persona.name}:</span>
-                {isSpeakingAi && (
-                  <span className="text-cyan-300 text-[10px] animate-pulse flex items-center gap-1 font-mono">
-                    <Volume2 className="w-3 h-3" /> Speaking...
+                {isAiSpeaking && (
+                  <span className="flex items-center gap-1 text-cyan-300 font-mono text-[9px] animate-pulse">
+                    <Volume2 className="w-3 h-3" /> Speaking
                   </span>
                 )}
               </div>
-              <p className="italic text-slate-200 text-sm">
-                &ldquo;{callSpokenText || activeOverlay.messageText}&rdquo;
+              <p className="italic text-slate-200 text-sm leading-relaxed">
+                &ldquo;{aiText || activeOverlay.messageText}&rdquo;
               </p>
             </div>
 
-            {/* Live User Speech Bubble (if user is speaking) */}
-            {callAccepted && (
-              <div className="pt-2 border-t border-white/5">
+            {/* User bubble (once connected) */}
+            {isConnected && (
+              <div className="pt-2.5 border-t border-white/[0.06]">
                 <div className="text-[10px] uppercase font-bold text-emerald-400 mb-1 flex items-center justify-between">
-                  <span>You (Voice):</span>
-                  {isAiThinking ? (
-                    <span className="text-indigo-300 text-[10px] font-mono animate-pulse">
-                      Processing AI reply...
+                  <span>You:</span>
+                  {isUserSpeaking && (
+                    <span className="text-emerald-300 text-[9px] font-mono animate-pulse">
+                      Capturing...
                     </span>
-                  ) : isListeningUser ? (
-                    <span className="text-emerald-300 text-[10px] font-mono animate-pulse flex items-center gap-1">
-                      <Radio className="w-3 h-3 text-emerald-400 animate-spin" />
-                      Listening to you...
+                  )}
+                  {isAiThinking && (
+                    <span className="text-indigo-300 text-[9px] font-mono animate-pulse">
+                      Sending...
+                    </span>
+                  )}
+                </div>
+                <p className="text-slate-300 text-sm font-medium min-h-[1.25rem]">
+                  {userInterimText ? (
+                    <span className="text-emerald-200">{userInterimText}</span>
+                  ) : userFinalText ? (
+                    `"${userFinalText}"`
+                  ) : isListening || isAiSpeaking ? (
+                    <span className="text-slate-500 italic text-xs">
+                      {isMicMuted
+                        ? "Mic muted"
+                        : isAiSpeaking
+                        ? "Start talking anytime to interrupt…"
+                        : "Speak now…"}
                     </span>
                   ) : null}
-                </div>
-                <p className="text-slate-300 font-medium">
-                  {userSpokenText ? (
-                    `"${userSpokenText}"`
-                  ) : isListeningUser ? (
-                    <span className="text-slate-500 italic">Speak into your microphone now...</span>
-                  ) : isSpeakingAi ? (
-                    <span className="text-slate-500 italic">Listening will resume after {persona.name} finishes...</span>
-                  ) : (
-                    <span className="text-slate-500 italic">Tap microphone below to talk</span>
-                  )}
                 </p>
               </div>
             )}
           </div>
 
-          {/* Incoming Call: Accept / Decline */}
-          {activeOverlay.type === "incoming_call" && !callAccepted ? (
-            <div className="w-full grid grid-cols-2 gap-3 pt-2">
+          {/* ── Incoming: Accept / Decline ──────────────── */}
+          {phase === "ringing" ? (
+            <div className="w-full grid grid-cols-2 gap-3">
               <button
                 onClick={handleDecline}
-                className="py-3 px-4 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-semibold text-sm flex items-center justify-center gap-2 transition"
+                className="py-3 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-semibold text-sm flex items-center justify-center gap-2 transition"
               >
                 <PhoneOff className="w-4 h-4" />
-                <span>Decline</span>
+                Decline
               </button>
               <button
-                onClick={() => {
-                  stopRingtone();
-                  setCallAccepted(true);
-                  const phrase = callSpokenText || activeOverlay.messageText;
-                  setCallSpokenText(phrase);
-                  playVoice(phrase);
-                }}
-                className="py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/30 transition transform active:scale-95"
+                onClick={handleAcceptCall}
+                className="py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/30 transition transform active:scale-95"
               >
                 <Phone className="w-4 h-4" />
-                <span>Accept Call</span>
+                Accept
               </button>
             </div>
-          ) : (
-            /* Active Connected Call Controls */
-            <div className="w-full space-y-3 pt-1">
-              {/* Hands-Free Mic Status Bar */}
-              <div className="flex items-center justify-center gap-2">
+
+          ) : phase === "proactive" ? (
+            /* Proactive message – text reply only */
+            <div className="w-full space-y-3">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={replyDraft}
+                  onChange={(e) => setReplyDraft(e.target.value)}
+                  placeholder={`Reply to ${persona.name}…`}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleTextSend();
+                  }}
+                  className="flex-1 px-3.5 py-2 rounded-xl bg-slate-900 border border-white/10 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 transition"
+                />
                 <button
-                  onClick={toggleMicMute}
+                  onClick={handleTextSend}
+                  disabled={!replyDraft.trim() || isAiThinking}
+                  className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <button
+                onClick={handleDecline}
+                className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs text-slate-400 transition"
+              >
+                Dismiss
+              </button>
+            </div>
+
+          ) : (
+            /* ── Active Live Call Controls ──────────────── */
+            <div className="w-full space-y-3">
+              {/* Mic & Speaker row */}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={toggleMic}
                   className={`flex-1 py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition ${
                     isMicMuted
                       ? "bg-rose-500/15 border-rose-500/30 text-rose-300"
-                      : isListeningUser
-                      ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-md shadow-emerald-500/20"
+                      : isUserSpeaking
+                      ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-md shadow-emerald-500/20 animate-pulse"
                       : "bg-slate-900 border-white/10 text-slate-300"
                   }`}
                 >
                   {isMicMuted ? (
-                    <>
-                      <MicOff className="w-4 h-4 text-rose-400" />
-                      <span>Mic Muted</span>
-                    </>
+                    <><MicOff className="w-4 h-4 text-rose-400" /> Mic Muted</>
                   ) : (
-                    <>
-                      <Mic className="w-4 h-4 text-emerald-400 animate-pulse" />
-                      <span>{isListeningUser ? "Mic Live (Speak Now)" : "Mic Active"}</span>
-                    </>
+                    <><Mic className="w-4 h-4 text-emerald-400" /> {isUserSpeaking ? "Listening…" : "Mic Live"}</>
                   )}
                 </button>
 
                 <button
-                  onClick={() => {
-                    if (!isSpeakerMuted) stopSpeaking();
-                    setIsSpeakerMuted(!isSpeakerMuted);
-                  }}
+                  onClick={toggleSpeaker}
                   className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition ${
                     isSpeakerMuted
                       ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
                       : "bg-slate-900 border-white/10 text-slate-300"
                   }`}
-                  title={isSpeakerMuted ? "Unmute persona voice" : "Mute persona voice"}
+                  title={isSpeakerMuted ? "Unmute speaker" : "Mute speaker"}
                 >
-                  {isSpeakerMuted ? <VolumeX className="w-4 h-4 text-amber-400" /> : <Volume2 className="w-4 h-4" />}
-                  <span>{isSpeakerMuted ? "Muted" : "Speaker"}</span>
+                  {isSpeakerMuted ? (
+                    <><VolumeX className="w-4 h-4 text-amber-400" /> Muted</>
+                  ) : (
+                    <><Volume2 className="w-4 h-4" /> Speaker</>
+                  )}
                 </button>
               </div>
 
-              {/* Optional Text Reply Input (Fallback if user is in a noisy place) */}
-              <div className="flex gap-2 pt-1">
+              {/* Text fallback input */}
+              <div className="flex gap-2">
                 <input
                   type="text"
                   value={replyDraft}
                   onChange={(e) => setReplyDraft(e.target.value)}
-                  placeholder={`Or type text to ${persona.name}...`}
+                  placeholder={`Type to ${persona.name}…`}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && replyDraft.trim()) {
                       e.preventDefault();
-                      handleCallReply(replyDraft);
+                      handleTextSend();
                     }
                   }}
                   className="flex-1 px-3.5 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 transition"
                 />
                 <button
-                  onClick={() => handleCallReply(replyDraft)}
+                  onClick={handleTextSend}
                   disabled={!replyDraft.trim() || isAiThinking}
                   className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition flex items-center justify-center shadow-md shadow-indigo-600/20"
                 >
@@ -520,18 +697,19 @@ export function CallOverlayModal() {
                 </button>
               </div>
 
-              {/* Bottom In-Call Navigation & End Call */}
-              <div className="flex items-center justify-between gap-3 pt-1">
+              {/* Open chat / End call */}
+              <div className="flex items-center justify-between gap-3">
                 <button
                   onClick={() => {
-                    stopSpeechRecognition();
+                    stopMic();
                     stopSpeaking();
                     dismissOverlay("answered");
                     router.push(`/companion/${persona.id}`);
                   }}
-                  className="py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-semibold text-slate-300 transition"
+                  className="py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition"
                 >
-                  Open Live Chat
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  Open Chat
                 </button>
 
                 <button
@@ -539,7 +717,7 @@ export function CallOverlayModal() {
                   className="py-2.5 px-5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-rose-600/30 transition transform active:scale-95"
                 >
                   <PhoneOff className="w-4 h-4" />
-                  <span>End Call</span>
+                  End Call
                 </button>
               </div>
             </div>
