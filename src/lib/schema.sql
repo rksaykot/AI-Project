@@ -56,9 +56,11 @@ CREATE TABLE IF NOT EXISTS reminders (
   category VARCHAR(64) NOT NULL DEFAULT 'Routine',
   time VARCHAR(32) NOT NULL,
   repeat_rule VARCHAR(32) NOT NULL DEFAULT 'Daily',
+  channel VARCHAR(32) NOT NULL DEFAULT 'call',
   enabled BOOLEAN DEFAULT TRUE,
   completed_today BOOLEAN DEFAULT FALSE,
   note TEXT,
+  last_triggered_at VARCHAR(64),
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_persona_reminder (persona_id)
 );

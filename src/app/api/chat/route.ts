@@ -190,21 +190,35 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Call Gemini 2.5 Flash
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents,
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        temperature: 0.85,
-      },
-    });
+    // Call Gemini with automatic model resilience
+    const candidateModels = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
+    let responseText = "";
+    let activeModelName = "gemini-3.1-flash-lite";
 
-    const responseText = response.text?.trim() || "";
+    for (const model of candidateModels) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents,
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+            temperature: 0.85,
+          },
+        });
+        const txt = response.text?.trim() || "";
+        if (txt) {
+          responseText = txt;
+          activeModelName = model;
+          break;
+        }
+      } catch (modelErr) {
+        console.warn(`Gemini model ${model} failed, trying next candidate:`, modelErr);
+      }
+    }
 
     if (!responseText) {
-      throw new Error("Empty response received from Gemini API");
+      throw new Error("Could not retrieve text response from Gemini API models");
     }
 
     // Safely parse JSON
@@ -275,7 +289,7 @@ export async function POST(req: NextRequest) {
       shouldSaveMemory,
       savedMemory: savedMemoryItem,
       stageAction: parsed.stageAction || "stay_standing",
-      modelUsed: "gemini-2.5-flash",
+      modelUsed: activeModelName,
       isRealAi: true,
     };
 

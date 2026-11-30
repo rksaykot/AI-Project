@@ -3,9 +3,14 @@
 import React, { useState } from "react";
 import {
   Bell,
+  BellRing,
   CheckCircle2,
   Circle,
+  MessageSquare,
+  Phone,
   Plus,
+  Radio,
+  Sparkles,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -21,7 +26,10 @@ export default function RemindersPage() {
     toggleReminderCompleted,
     deleteReminder,
     triggerReminderImmediately,
+    triggerSpontaneousCheckIn,
     updatePersona,
+    settings,
+    updateSettings,
   } = useCompanion();
 
   const [title, setTitle] = useState("");
@@ -29,7 +37,9 @@ export default function RemindersPage() {
   const [category, setCategory] = useState<Reminder["category"]>("Routine");
   const [time, setTime] = useState("03:00 PM");
   const [repeat, setRepeat] = useState<Reminder["repeat"]>("Daily");
+  const [channel, setChannel] = useState<"call" | "message">("call");
   const [note, setNote] = useState("");
+  const [requestingNotif, setRequestingNotif] = useState(false);
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,6 +50,7 @@ export default function RemindersPage() {
       category,
       time,
       repeat,
+      channel,
       enabled: true,
       note: note.trim() || undefined,
     });
@@ -47,15 +58,59 @@ export default function RemindersPage() {
     setNote("");
   };
 
+  const handleToggleBrowserAlerts = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      alert("Web Notifications are not supported in this browser.");
+      return;
+    }
+
+    setRequestingNotif(true);
+    try {
+      if (Notification.permission === "granted") {
+        updateSettings({ browserAlertsEnabled: !settings.browserAlertsEnabled });
+      } else {
+        const res = await Notification.requestPermission();
+        if (res === "granted") {
+          updateSettings({ browserAlertsEnabled: true });
+        } else {
+          updateSettings({ browserAlertsEnabled: false });
+        }
+      }
+    } finally {
+      setRequestingNotif(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold text-white">
-          Reminders & Proactive Rules
-        </h2>
-        <p className="text-xs text-slate-400">
-          Assign reminders to specific personas and click &ldquo;Trigger Now&rdquo; to simulate live persona calls/messages
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <BellRing className="w-5 h-5 text-amber-400" />
+            Reminders & Proactive Rules
+          </h2>
+          <p className="text-xs text-slate-400">
+            Autonomous reminder calls, scheduled care alerts, and spontaneous check-ins
+          </p>
+        </div>
+
+        <button
+          onClick={handleToggleBrowserAlerts}
+          disabled={requestingNotif}
+          className={`px-3.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition ${
+            settings.browserAlertsEnabled
+              ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+              : "bg-slate-900 border-slate-700 text-slate-400 hover:text-white"
+          }`}
+          title="Enable or disable background browser push/desktop alerts"
+        >
+          <Radio className={`w-3.5 h-3.5 ${settings.browserAlertsEnabled ? "text-emerald-400 animate-pulse" : "text-slate-500"}`} />
+          <span>
+            {settings.browserAlertsEnabled
+              ? "Browser Alerts: Active"
+              : "Enable Browser Alerts"}
+          </span>
+        </button>
       </div>
 
       {/* Create Reminder Form */}
@@ -68,7 +123,7 @@ export default function RemindersPage() {
           Create New Persona Reminder
         </h3>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
           <input
             type="text"
             required
@@ -109,6 +164,15 @@ export default function RemindersPage() {
             placeholder="03:00 PM"
             className="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"
           />
+
+          <select
+            value={channel}
+            onChange={(e) => setChannel(e.target.value as "call" | "message")}
+            className="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"
+          >
+            <option value="call">Delivery: Incoming Call</option>
+            <option value="message">Delivery: Proactive Message</option>
+          </select>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3">
@@ -117,10 +181,10 @@ export default function RemindersPage() {
             onChange={(e) => setRepeat(e.target.value as Reminder["repeat"])}
             className="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"
           >
-            <option value="Once">Once</option>
-            <option value="Daily">Daily</option>
-            <option value="Weekdays">Weekdays</option>
-            <option value="Weekly">Weekly</option>
+            <option value="Once">Repeat: Once</option>
+            <option value="Daily">Repeat: Daily</option>
+            <option value="Weekdays">Repeat: Weekdays (Mon-Fri)</option>
+            <option value="Weekly">Repeat: Weekly</option>
           </select>
 
           <input
@@ -145,6 +209,7 @@ export default function RemindersPage() {
       <div className="space-y-3">
         {reminders.map((rem) => {
           const owner = personas.find((p) => p.id === rem.personaId);
+          const isCall = rem.channel !== "message";
           return (
             <div
               key={rem.id}
@@ -163,18 +228,42 @@ export default function RemindersPage() {
                   )}
                 </button>
                 <div>
-                  <p
-                    className={`font-semibold text-sm ${
-                      rem.completedToday
-                        ? "line-through text-slate-500"
-                        : "text-white"
-                    }`}
-                  >
-                    {rem.title}
-                  </p>
+                  <div className="flex items-center gap-2">
+                    <p
+                      className={`font-semibold text-sm ${
+                        rem.completedToday
+                          ? "line-through text-slate-500"
+                          : "text-white"
+                      }`}
+                    >
+                      {rem.title}
+                    </p>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                        isCall
+                          ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                          : "bg-indigo-500/10 border-indigo-500/30 text-indigo-300"
+                      }`}
+                    >
+                      {isCall ? (
+                        <>
+                          <Phone className="w-2.5 h-2.5" /> Call
+                        </>
+                      ) : (
+                        <>
+                          <MessageSquare className="w-2.5 h-2.5" /> Message
+                        </>
+                      )}
+                    </span>
+                  </div>
                   <p className="text-xs text-slate-400 mt-0.5">
                     {rem.time} · {rem.repeat} · {rem.category} · Assigned to:{" "}
                     <span className="text-indigo-300 font-medium">{owner?.name ?? "Any"}</span>
+                    {rem.lastTriggeredAt && (
+                      <span className="text-slate-500 ml-2">
+                        · Last fired: {new Date(rem.lastTriggeredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    )}
                   </p>
                   {rem.note && (
                     <p className="text-xs text-slate-400 mt-1 italic">&ldquo;{rem.note}&rdquo;</p>
@@ -187,10 +276,10 @@ export default function RemindersPage() {
                 <button
                   onClick={() => triggerReminderImmediately(rem.id)}
                   className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold flex items-center gap-1 transition"
-                  title="Simulate Reminder Trigger Now (Launches Call Overlay)"
+                  title="Simulate Reminder Trigger Now (Launches Call or Message with Ringtone)"
                 >
                   <Zap className="w-3.5 h-3.5" />
-                  Trigger Call
+                  <span>Simulate Trigger Now</span>
                 </button>
 
                 <button
@@ -219,11 +308,12 @@ export default function RemindersPage() {
 
       {/* Proactive Check-in Frequency per Persona */}
       <section className="rounded-3xl bg-[#0c111e] border border-slate-800/90 p-5 space-y-4 shadow-xl">
-        <h3 className="text-sm font-semibold text-white">
-          Proactive Check-In Frequency by Persona
+        <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-indigo-400" />
+          Proactive Check-In Frequency & Instant Testing
         </h3>
         <p className="text-xs text-slate-400">
-          Controls how often this persona sends proactive care messages or initiates reminder calls during the day.
+          Controls how often each persona initiates spontaneous care calls or hydration/study check-ins when you haven&apos;t talked today.
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -233,23 +323,43 @@ export default function RemindersPage() {
               className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between gap-3"
             >
               <div>
-                <p className="text-sm font-bold text-white">{p.name}</p>
-                <p className="text-xs text-slate-400">{p.relationship}</p>
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-bold text-white">{p.name}</p>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-semibold border border-indigo-500/30">
+                    {p.relationship}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-1 line-clamp-1">{p.speakingStyle}</p>
               </div>
-              <select
-                value={p.proactiveFrequency}
-                onChange={(e) =>
-                  updatePersona(p.id, {
-                    proactiveFrequency: e.target.value as ProactiveFrequency,
-                  })
-                }
-                className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-              >
-                <option value="off">Off (Silent)</option>
-                <option value="low">Low (1-2x / day)</option>
-                <option value="balanced">Balanced (Routine check-ins)</option>
-                <option value="frequent">Frequent (High attention)</option>
-              </select>
+
+              <div className="space-y-2 pt-2 border-t border-slate-800/80">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-slate-400">Frequency:</span>
+                  <select
+                    value={p.proactiveFrequency}
+                    onChange={(e) =>
+                      updatePersona(p.id, {
+                        proactiveFrequency: e.target.value as ProactiveFrequency,
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                  >
+                    <option value="off">Off (Silent)</option>
+                    <option value="low">Low (1-2x / day)</option>
+                    <option value="balanced">Balanced (Routine)</option>
+                    <option value="frequent">Frequent (High attention)</option>
+                  </select>
+                </div>
+
+                <button
+                  onClick={() => triggerSpontaneousCheckIn(p.id)}
+                  className="w-full py-1.5 px-3 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                  title="Simulate spontaneous unprompted check-in right now"
+                >
+                  <Zap className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Simulate {p.name} Check-In</span>
+                </button>
+              </div>
             </div>
           ))}
         </div>

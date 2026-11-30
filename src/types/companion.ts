@@ -101,9 +101,22 @@ export interface Reminder {
   category: "Medicine" | "Study/Work" | "Routine" | "Personal" | "Check-in";
   time: string;
   repeat: "Once" | "Daily" | "Weekdays" | "Weekly";
+  channel?: "call" | "message";
   enabled: boolean;
   completedToday: boolean;
   note?: string;
+  lastTriggeredAt?: string | null;
+}
+
+export interface ProactiveTriggerItem {
+  id: string;
+  reminderId?: string;
+  personaId: string;
+  type: "incoming_call" | "proactive_message";
+  reason: string;
+  openingLine: string;
+  emotion?: EmotionState;
+  scheduledTime?: string;
 }
 
 export interface MemoryItem {
@@ -124,6 +137,8 @@ export interface AppSettings {
   animationSpeed: "slow" | "normal" | "energetic";
   showStateDebugBanners: boolean;
   proactiveNotifications: boolean;
+  browserAlertsEnabled?: boolean;
+  proactivePollingIntervalSeconds?: number;
   quietHoursStart: string;
   quietHoursEnd: string;
 }

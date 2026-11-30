@@ -138,9 +138,11 @@ export async function ensureDatabaseReady(): Promise<boolean> {
           category VARCHAR(64) NOT NULL DEFAULT 'Routine',
           time VARCHAR(32) NOT NULL,
           repeat_rule VARCHAR(32) NOT NULL DEFAULT 'Daily',
+          channel VARCHAR(32) NOT NULL DEFAULT 'call',
           enabled BOOLEAN DEFAULT TRUE,
           completed_today BOOLEAN DEFAULT FALSE,
           note TEXT,
+          last_triggered_at VARCHAR(64),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
@@ -156,6 +158,10 @@ export async function ensureDatabaseReady(): Promise<boolean> {
           timestamp VARCHAR(64) NOT NULL,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+
+        -- Safe column migrations for existing Postgres tables
+        ALTER TABLE reminders ADD COLUMN IF NOT EXISTS channel VARCHAR(32) DEFAULT 'call';
+        ALTER TABLE reminders ADD COLUMN IF NOT EXISTS last_triggered_at VARCHAR(64);
       `);
 
       // Seed if personas table is empty
@@ -259,9 +265,11 @@ export async function ensureDatabaseReady(): Promise<boolean> {
           category VARCHAR(64) NOT NULL DEFAULT 'Routine',
           time VARCHAR(32) NOT NULL,
           repeat_rule VARCHAR(32) NOT NULL DEFAULT 'Daily',
+          channel VARCHAR(32) NOT NULL DEFAULT 'call',
           enabled BOOLEAN DEFAULT TRUE,
           completed_today BOOLEAN DEFAULT FALSE,
           note TEXT,
+          last_triggered_at VARCHAR(64),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
       `);
@@ -280,6 +288,14 @@ export async function ensureDatabaseReady(): Promise<boolean> {
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
       `);
+
+      // Safe column migration for existing MySQL tables
+      try {
+        await pool.query("ALTER TABLE reminders ADD COLUMN channel VARCHAR(32) DEFAULT 'call'");
+      } catch {}
+      try {
+        await pool.query("ALTER TABLE reminders ADD COLUMN last_triggered_at VARCHAR(64)");
+      } catch {}
 
       // Seed if personas table is empty
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -949,9 +965,11 @@ export async function dbGetReminders(): Promise<Reminder[]> {
         category: r.category,
         time: r.time,
         repeat: r.repeat_rule,
+        channel: (r.channel as "call" | "message") || "call",
         enabled: Boolean(r.enabled),
         completedToday: Boolean(r.completed_today),
         note: r.note || undefined,
+        lastTriggeredAt: r.last_triggered_at || undefined,
       }));
     } else if (dialect === "mysql") {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -964,9 +982,11 @@ export async function dbGetReminders(): Promise<Reminder[]> {
         category: r.category,
         time: r.time,
         repeat: r.repeat_rule,
+        channel: (r.channel as "call" | "message") || "call",
         enabled: Boolean(r.enabled),
         completedToday: Boolean(r.completed_today),
         note: r.note || undefined,
+        lastTriggeredAt: r.last_triggered_at || undefined,
       }));
     }
   } catch (err) {
@@ -988,15 +1008,39 @@ export async function dbSaveReminder(rem: Reminder): Promise<Reminder> {
   try {
     if (dialect === "postgresql") {
       await getPgPool().query(
-        `INSERT INTO reminders (id, persona_id, title, category, time, repeat_rule, enabled, completed_today, note)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [rem.id, rem.personaId, rem.title, rem.category, rem.time, rem.repeat, rem.enabled, rem.completedToday, rem.note || null]
+        `INSERT INTO reminders (id, persona_id, title, category, time, repeat_rule, channel, enabled, completed_today, note, last_triggered_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          rem.id,
+          rem.personaId,
+          rem.title,
+          rem.category,
+          rem.time,
+          rem.repeat,
+          rem.channel || "call",
+          rem.enabled,
+          rem.completedToday,
+          rem.note || null,
+          rem.lastTriggeredAt || null,
+        ]
       );
     } else if (dialect === "mysql") {
       await getMySqlPool().query(
-        `INSERT INTO reminders (id, persona_id, title, category, time, repeat_rule, enabled, completed_today, note)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [rem.id, rem.personaId, rem.title, rem.category, rem.time, rem.repeat, rem.enabled, rem.completedToday, rem.note || null]
+        `INSERT INTO reminders (id, persona_id, title, category, time, repeat_rule, channel, enabled, completed_today, note, last_triggered_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          rem.id,
+          rem.personaId,
+          rem.title,
+          rem.category,
+          rem.time,
+          rem.repeat,
+          rem.channel || "call",
+          rem.enabled,
+          rem.completedToday,
+          rem.note || null,
+          rem.lastTriggeredAt || null,
+        ]
       );
     }
   } catch (err) {
@@ -1024,16 +1068,19 @@ export async function dbUpdateReminder(id: string, updates: Partial<Reminder>): 
       await getPgPool().query(
         `UPDATE reminders SET
           title = $1, category = $2, time = $3, repeat_rule = $4,
-          enabled = $5, completed_today = $6, note = $7
-         WHERE id = $8`,
+          channel = $5, enabled = $6, completed_today = $7, note = $8,
+          last_triggered_at = $9
+         WHERE id = $10`,
         [
           updates.title ?? cur.title,
           updates.category ?? cur.category,
           updates.time ?? cur.time,
           updates.repeat ?? cur.repeat_rule,
+          updates.channel ?? cur.channel ?? "call",
           updates.enabled !== undefined ? updates.enabled : cur.enabled,
           updates.completedToday !== undefined ? updates.completedToday : cur.completed_today,
           updates.note ?? cur.note,
+          updates.lastTriggeredAt !== undefined ? updates.lastTriggeredAt : cur.last_triggered_at,
           id,
         ]
       );
@@ -1045,16 +1092,19 @@ export async function dbUpdateReminder(id: string, updates: Partial<Reminder>): 
       await getMySqlPool().query(
         `UPDATE reminders SET
           title = ?, category = ?, time = ?, repeat_rule = ?,
-          enabled = ?, completed_today = ?, note = ?
+          channel = ?, enabled = ?, completed_today = ?, note = ?,
+          last_triggered_at = ?
          WHERE id = ?`,
         [
           updates.title ?? cur.title,
           updates.category ?? cur.category,
           updates.time ?? cur.time,
           updates.repeat ?? cur.repeat_rule,
+          updates.channel ?? cur.channel ?? "call",
           updates.enabled !== undefined ? updates.enabled : cur.enabled,
           updates.completedToday !== undefined ? updates.completedToday : cur.completed_today,
           updates.note ?? cur.note,
+          updates.lastTriggeredAt !== undefined ? updates.lastTriggeredAt : cur.last_triggered_at,
           id,
         ]
       );

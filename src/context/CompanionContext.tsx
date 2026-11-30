@@ -51,6 +51,7 @@ export interface CompanionContextValue {
   memories: MemoryItem[];
   settings: AppSettings;
   activeOverlay: ActiveOverlayEvent | null;
+  setActiveOverlay: (overlay: ActiveOverlayEvent | null) => void;
 
   // Active Stage State
   activePersonaId: string;
@@ -118,6 +119,7 @@ export interface CompanionContextValue {
   toggleReminderCompleted: (id: string) => void;
   deleteReminder: (id: string) => void;
   triggerReminderImmediately: (reminderId: string) => void;
+  triggerSpontaneousCheckIn: (personaId: string) => void;
 
   // Memory
   addMemory: (memory: Omit<MemoryItem, "id" | "createdAt">) => void;
@@ -155,7 +157,7 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
   const [activeOverlay, setActiveOverlay] =
     useState<ActiveOverlayEvent | null>(null);
 
-  const [lastModelUsed, setLastModelUsed] = useState<string>("gemini-2.5-flash");
+  const [lastModelUsed, setLastModelUsed] = useState<string>("gemini-3.1-flash-lite");
   const [isRealAiActive, setIsRealAiActive] = useState<boolean>(true);
   const [isSpeakingAudio, setIsSpeakingAudio] = useState(false);
   const [activeVoiceEngine, setActiveVoiceEngine] = useState<
@@ -701,13 +703,44 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
         body: JSON.stringify(log),
       }).catch((e) => console.warn("Failed to persist interaction:", e));
 
+      // Realistic human missed-call follow-up message when user declines a call
+      if (outcome === "declined" && activeOverlay.type === "incoming_call") {
+        const persona = personas.find((p) => p.id === activeOverlay.personaId);
+        const followUpText =
+          persona?.relationship === "Mother"
+            ? "Shona, call dhorli na je? Busy acho bujhi? Shob thik ache to? Free hoye call dis kintu!"
+            : persona?.relationship === "Brother"
+            ? "Yo Bhai, saw you missed my call. Hit me back once you wrap up that sprint!"
+            : "Hey, saw you couldn't pick up just now! Ping me back whenever you have a minute.";
+
+        const missedMsg: ChatMessage = {
+          id: `m-missed-${Date.now()}`,
+          personaId: activeOverlay.personaId,
+          sender: "persona",
+          text: followUpText,
+          timestamp: formatTimeNow(),
+          emotion: "concerned",
+        };
+
+        setMessagesByPersona((prev) => ({
+          ...prev,
+          [activeOverlay.personaId]: [...(prev[activeOverlay.personaId] ?? []), missedMsg],
+        }));
+
+        fetch("/api/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(missedMsg),
+        }).catch((e) => console.warn("Failed to persist missed-call follow up:", e));
+      }
+
       if (replyText) {
         sendMessageToPersona(activeOverlay.personaId, replyText);
       }
 
       setActiveOverlay(null);
     },
-    [activeOverlay, sendMessageToPersona]
+    [activeOverlay, personas, sendMessageToPersona]
   );
 
   const markInteractionRead = useCallback((id: string) => {
@@ -795,15 +828,28 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
 
   const triggerReminderImmediately = useCallback(
     (reminderId: string) => {
-      const rem = reminders.find((r) => r.id === reminderId);
-      if (!rem) return;
-      triggerIncomingCall(
-        rem.personaId,
-        `Reminder Alert: ${rem.title}`,
-        rem.id
-      );
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("auracompanion:simulate-trigger", {
+            detail: { forceReminderId: reminderId },
+          })
+        );
+      }
     },
-    [reminders, triggerIncomingCall]
+    []
+  );
+
+  const triggerSpontaneousCheckIn = useCallback(
+    (personaId: string) => {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("auracompanion:simulate-trigger", {
+            detail: { forcePersonaId: personaId },
+          })
+        );
+      }
+    },
+    []
   );
 
   // Memory
@@ -891,6 +937,7 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
         memories,
         settings,
         activeOverlay,
+        setActiveOverlay,
         activePersonaId,
         setActivePersonaId,
         stageState,
@@ -922,6 +969,7 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
         toggleReminderCompleted,
         deleteReminder,
         triggerReminderImmediately,
+        triggerSpontaneousCheckIn,
         addMemory,
         togglePinMemory,
         deleteMemory,

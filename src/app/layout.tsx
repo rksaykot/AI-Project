@@ -5,6 +5,7 @@ import "./globals.css";
 import { CompanionProvider } from "@/context/CompanionContext";
 import { AppShell } from "@/components/AppShell";
 import { CallOverlayModal } from "@/components/CallOverlayModal";
+import { ProactiveWatcher } from "@/components/ProactiveWatcher";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full bg-[#070910] text-slate-100">
         <CompanionProvider>
+          <ProactiveWatcher />
           <Suspense fallback={<div className="min-h-screen bg-[#070910]" />}>
             <AppShell>{children}</AppShell>
           </Suspense>

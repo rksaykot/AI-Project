@@ -16,6 +16,7 @@ import {
 import { useCompanion } from "@/context/CompanionContext";
 import { AVATAR_STYLES } from "@/data/mockCompanions";
 import { speakPersonaResponse, stopSpeaking } from "@/lib/voicePlayer";
+import { stopRingtone } from "@/lib/ringtone";
 
 export function CallOverlayModal() {
   const router = useRouter();
@@ -88,11 +89,13 @@ export function CallOverlayModal() {
   };
 
   const handleEndCall = () => {
+    stopRingtone();
     stopSpeaking();
     dismissOverlay("answered");
   };
 
   const handleDecline = () => {
+    stopRingtone();
     stopSpeaking();
     dismissOverlay("declined");
   };
@@ -176,6 +179,7 @@ export function CallOverlayModal() {
                 </button>
                 <button
                   onClick={() => {
+                    stopRingtone();
                     setCallAccepted(true);
                     const phrase = callSpokenText || activeOverlay.messageText;
                     setCallSpokenText(phrase);
