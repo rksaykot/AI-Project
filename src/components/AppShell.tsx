@@ -25,7 +25,7 @@ import { useCompanion } from "@/context/CompanionContext";
 
 const NAV_ITEMS = [
   { href: "/companion/maya", label: "Live Chat", icon: MessageSquare },
-  { href: "/", label: "Discover", icon: Compass },
+  { href: "/discover", label: "Discover", icon: Compass },
   { href: "/personas/new", label: "Persona Studio", icon: PlusCircle },
   { href: "/reminders", label: "Reminders & Alerts", icon: Bell },
   { href: "/memory", label: "Long-Term Memory", icon: Brain },
@@ -76,9 +76,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href.split("/").slice(0, 2).join("/"));
+              item.href.startsWith("/companion")
+                ? pathname.startsWith("/companion")
+                : pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
             return (
               <Link
                 key={item.href}
@@ -97,7 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   />
                   <span>{item.label}</span>
                 </span>
-                {item.href === "/" && unreadCount > 0 && (
+                {item.href === "/discover" && unreadCount > 0 && (
                   <span className="px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
                     {unreadCount}
                   </span>
@@ -211,16 +211,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-white/[0.08] bg-[#070914]/95 backdrop-blur-2xl px-3 py-2 flex items-center justify-around shadow-2xl">
         {[
           { href: "/companion/maya", label: "Live Chat", icon: MessageSquare },
-          { href: "/", label: "Discover", icon: Compass },
+          { href: "/discover", label: "Discover", icon: Compass },
           { href: "/personas/new", label: "Studio", icon: PlusCircle },
           { href: "/reminders", label: "Remind", icon: Bell },
           { href: "/settings", label: "Settings", icon: Settings },
         ].map((item) => {
           const Icon = item.icon;
           const isActive =
-            item.href === "/"
-              ? pathname === "/"
-              : pathname.startsWith(item.href.split("/").slice(0, 2).join("/"));
+            item.href.startsWith("/companion")
+              ? pathname.startsWith("/companion")
+              : pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
           return (
             <Link
               key={item.href}
