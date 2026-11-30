@@ -12,7 +12,6 @@ import {
   Bot,
   Cpu,
   Ear,
-  Eye,
   Heart,
   Moon,
   Radio,
@@ -221,13 +220,44 @@ export function CharacterStage({
                 </span>
               </div>
             ) : (
-              /* Active Standing Optical Iris / Core */
-              <div className="relative flex items-center justify-center">
+              /* Active Standing Optical Core: Animated Futuristic 3D Cyber Orb */
+              <div className="relative flex items-center justify-center w-full h-full">
+                {/* 3D Gyro Planetary Orbit Ring 1 */}
                 <div
-                  className="w-12 h-12 rounded-full blur-[2px] opacity-80"
-                  style={{ backgroundColor: emotionInfo.color }}
+                  className="absolute w-24 h-24 rounded-full border border-dashed border-cyan-400/40 animate-spin-slow pointer-events-none"
+                  style={{
+                    transform: "rotateX(68deg) rotateY(15deg)",
+                  }}
                 />
-                <Eye className="w-7 h-7 text-white absolute drop-shadow-[0_0_10px_rgba(255,255,255,0.8)]" />
+                {/* 3D Gyro Planetary Orbit Ring 2 */}
+                <div
+                  className="absolute w-20 h-20 rounded-full border border-indigo-400/50 animate-spin-reverse-slow pointer-events-none"
+                  style={{
+                    transform: "rotateX(55deg) rotateY(-35deg)",
+                  }}
+                />
+
+                {/* Pulsing Core Hologram Sphere */}
+                <div
+                  className="w-14 h-14 rounded-full flex items-center justify-center relative shadow-[0_0_25px_rgba(99,102,241,0.5)] transition-all animate-float-slow"
+                  style={{
+                    background: `radial-gradient(circle at 35% 35%, #ffffff 0%, ${emotionInfo.color} 45%, #1e1b4b 85%, #050515 100%)`,
+                  }}
+                >
+                  {/* Subtle Shimmer Overlay */}
+                  <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-transparent via-white/30 to-transparent pointer-events-none" />
+
+                  {/* Robot/Companion Core Face Feature */}
+                  <Bot className="w-7 h-7 text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.9)] relative z-10" />
+
+                  {/* Micro Energy Particles around the orb */}
+                  <span
+                    className="absolute -top-1 right-2 w-1.5 h-1.5 rounded-full bg-cyan-300 animate-ping opacity-75"
+                  />
+                  <span
+                    className="absolute -bottom-0.5 left-2.5 w-1 h-1 rounded-full bg-purple-300 animate-pulse"
+                  />
+                </div>
               </div>
             )}
           </div>

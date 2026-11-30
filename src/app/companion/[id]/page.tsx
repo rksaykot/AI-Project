@@ -543,7 +543,7 @@ export default function LiveCompanionStagePage() {
               className="p-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 transition"
               title="Open 3D Holographic Character Stage"
             >
-              <Eye className="w-4 h-4" />
+              <Bot className="w-4 h-4" />
             </button>
 
             {/* Auto-Speak Toggle */}
