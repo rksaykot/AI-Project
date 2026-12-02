@@ -50,7 +50,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const primaryPersona = personas[0];
 
   return (
-    <div className="min-h-screen bg-[#05070e] text-slate-100 flex flex-col md:flex-row antialiased selection:bg-indigo-500/30 selection:text-white">
+    <div
+      className={`bg-[#05070e] text-slate-100 flex flex-col md:flex-row antialiased selection:bg-indigo-500/30 selection:text-white ${
+        isCompanionChat ? "h-[100dvh] overflow-hidden" : "min-h-screen"
+      }`}
+    >
       {/* DESKTOP SIDEBAR */}
       <aside className="hidden md:flex md:w-64 lg:w-72 md:flex-col md:fixed md:inset-y-0 border-r border-white/10 bg-[#080b16]/95 backdrop-blur-2xl z-30 shadow-2xl shadow-black/80">
         {/* Brand Header */}
@@ -148,8 +152,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* MAIN CONTENT AREA */}
       <div
-        className={`flex-1 md:pl-64 lg:pl-72 flex flex-col min-h-screen ${
-          isCompanionChat ? "pb-16 md:pb-0 h-[100dvh] overflow-hidden" : "pb-20 md:pb-0"
+        className={`w-full md:pl-64 lg:pl-72 flex flex-col ${
+          isCompanionChat
+            ? "h-[calc(100dvh-4rem)] md:h-[100dvh] overflow-hidden"
+            : "flex-1 min-h-screen pb-20 md:pb-0"
         }`}
       >
         {/* TOP SYSTEM STATUS BAR (Only shown on non-companion pages) */}
@@ -199,7 +205,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main
           className={`flex-1 w-full ${
             isCompanionChat
-              ? "p-0 h-full overflow-hidden flex flex-col"
+              ? "p-0 min-h-0 overflow-hidden flex flex-col"
               : "p-4 sm:p-6 md:p-8 max-w-5xl mx-auto pb-28 md:pb-12"
           }`}
         >
@@ -208,7 +214,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* MOBILE BOTTOM NAVIGATION BAR (Refined Floating Cyber Glass Dock) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-white/[0.08] bg-[#070914]/95 backdrop-blur-2xl px-3 py-2 flex items-center justify-around shadow-2xl">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 border-t border-white/[0.08] bg-[#070914]/95 backdrop-blur-2xl px-2 flex items-center justify-around shadow-2xl">
         {[
           { href: "/companion/maya", label: "Live Chat", icon: MessageSquare },
           { href: "/discover", label: "Discover", icon: Compass },

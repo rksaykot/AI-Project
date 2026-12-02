@@ -275,7 +275,7 @@ export default function LiveCompanionStagePage() {
   ];
 
   return (
-    <div className="relative flex h-full w-full bg-[#070913] text-slate-100 overflow-hidden select-none">
+    <div className="relative flex flex-1 min-h-0 w-full bg-[#070913] text-slate-100 overflow-hidden">
       {/* 1. SLIDE-OUT HISTORY & THREADS DRAWER (Gemini Style) */}
       {isSidebarOpen && (
         <div
@@ -285,7 +285,7 @@ export default function LiveCompanionStagePage() {
       )}
 
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 md:w-80 bg-[#080b16]/98 border-r border-white/10 flex flex-col backdrop-blur-2xl transition-transform duration-300 ease-in-out shadow-2xl shadow-black/90 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-[84vw] max-w-72 md:w-80 bg-[#080b16]/98 border-r border-white/10 flex flex-col backdrop-blur-2xl transition-transform duration-300 ease-in-out shadow-2xl shadow-black/90 ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -379,7 +379,7 @@ export default function LiveCompanionStagePage() {
 
                   {!isRenaming && (
                     <div
-                      className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition"
+                      className="flex items-center gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition shrink-0"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
@@ -432,34 +432,35 @@ export default function LiveCompanionStagePage() {
       </aside>
 
       {/* 2. MAIN CHAT CONTAINER (Full Width & Clean) */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden">
+      <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden">
         {/* TOP MINIMAL APP BAR (Gemini Style - Sticky Top) */}
-        <header className="sticky top-0 h-14 px-3 sm:px-6 border-b border-white/10 bg-[#080b16]/95 backdrop-blur-xl flex items-center justify-between shrink-0 z-30">
+        <header className="sticky top-0 h-14 px-2.5 sm:px-5 border-b border-white/[0.08] bg-[#080b16]/95 backdrop-blur-xl flex items-center justify-between gap-2 shrink-0 z-30">
           {/* Left: Menu Toggle & Persona Dropdown Selector */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
             <button
               onClick={() => setIsSidebarOpen(true)}
-              className="p-2 rounded-xl text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition"
+              className="w-9 h-9 rounded-xl text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center transition shrink-0"
               title="Open Chat History & Sessions"
+              aria-label="Open Chat History"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
 
             {/* Persona Dropdown (Like 'Gemini Auto ▾') */}
-            <div className="relative">
+            <div className="relative min-w-0">
               <button
                 onClick={() => setIsPersonaMenuOpen(!isPersonaMenuOpen)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-semibold transition"
+                className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-semibold transition max-w-full min-w-0"
               >
-                <div className="relative flex items-center justify-center">
+                <div className="relative flex items-center justify-center shrink-0">
                   <Bot className="w-4 h-4 text-cyan-300" />
                   <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400 ring-1 ring-slate-900" />
                 </div>
-                <span>{persona.name}</span>
-                <span className="text-[10px] text-indigo-300 opacity-80 hidden sm:inline">
+                <span className="truncate">{persona.name}</span>
+                <span className="text-[10px] text-indigo-300 opacity-80 hidden sm:inline shrink-0">
                   ({persona.relationship})
                 </span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 ml-0.5" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>
 
               {/* Persona Switcher Popup Menu */}
@@ -516,15 +517,16 @@ export default function LiveCompanionStagePage() {
           </div>
 
           {/* Right: Quick Action Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             {/* Instant New Chat Button (1-Click) */}
             <button
               onClick={handleStartNewChat}
-              className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition transform active:scale-95"
+              className="h-9 px-2.5 sm:px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/25 transition transform active:scale-95 shrink-0"
               title="Start a fresh conversation"
+              aria-label="New Chat"
             >
-              <SquarePen className="w-3.5 h-3.5" />
-              <span className="text-xs font-semibold">New Chat</span>
+              <SquarePen className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span className="hidden sm:inline text-xs font-semibold">New Chat</span>
             </button>
 
             {/* Simulate Call Button */}
@@ -535,8 +537,9 @@ export default function LiveCompanionStagePage() {
                   `Spontaneous Care Check-In Call from ${persona.name}`
                 )
               }
-              className="p-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 transition"
+              className="w-9 h-9 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 flex items-center justify-center transition shrink-0"
               title="Simulate Instant Voice Call"
+              aria-label="Voice Call"
             >
               <Phone className="w-4 h-4" />
             </button>
@@ -544,8 +547,9 @@ export default function LiveCompanionStagePage() {
             {/* 3D Holographic Stage Toggle */}
             <button
               onClick={() => setIsStageModalOpen(true)}
-              className="p-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 transition"
+              className="w-9 h-9 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 flex items-center justify-center transition shrink-0"
               title="Open 3D Holographic Character Stage"
+              aria-label="Open Holographic Stage"
             >
               <Bot className="w-4 h-4" />
             </button>
@@ -556,12 +560,13 @@ export default function LiveCompanionStagePage() {
                 if (settings.autoSpeakReplies) stopAudioSpeaking();
                 updateSettings({ autoSpeakReplies: !settings.autoSpeakReplies });
               }}
-              className={`p-2 rounded-xl border transition ${
+              className={`w-9 h-9 rounded-xl border flex items-center justify-center transition shrink-0 ${
                 settings.autoSpeakReplies
                   ? "bg-indigo-500/20 border-indigo-500/40 text-indigo-300"
                   : "bg-slate-900 border-slate-800 text-slate-500"
               }`}
               title={settings.autoSpeakReplies ? "Voice Output Active" : "Voice Output Muted"}
+              aria-label="Toggle Voice Output"
             >
               {settings.autoSpeakReplies ? (
                 <Volume2 className="w-4 h-4 text-indigo-400" />
@@ -572,98 +577,102 @@ export default function LiveCompanionStagePage() {
           </div>
         </header>
 
-        {/* 3. DIALOGUE MESSAGE STREAM (Full Screen Clean Experience) */}
+        {/* 3. DIALOGUE MESSAGE STREAM (Full Width Scrollable, Centered Content) */}
         <div
           ref={messagesContainerRef}
-          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-5 max-w-4xl w-full mx-auto"
+          className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden custom-scrollbar"
         >
-          {/* Wake Phrase Detection Banner */}
-          {wakePhraseDetected && (
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-500/20 via-orange-500/20 to-indigo-500/20 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between shadow-lg animate-bounce">
-              <span className="flex items-center gap-2">
-                <Zap className="w-4 h-4 text-amber-400" />
-                <span>Wake phrase detected: &ldquo;{detectedPhraseText}&rdquo;! Character is active.</span>
-              </span>
-            </div>
-          )}
+          <div className="max-w-4xl w-full mx-auto px-3 py-4 sm:px-6 sm:py-5 min-h-full flex flex-col">
+            {/* Wake Phrase Detection Banner */}
+            {wakePhraseDetected && (
+              <div className="mb-4 p-3 rounded-2xl bg-gradient-to-r from-amber-500/20 via-orange-500/20 to-indigo-500/20 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between shadow-lg animate-bounce">
+                <span className="flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Wake phrase detected: &ldquo;{detectedPhraseText}&rdquo;! Character is active.</span>
+                </span>
+              </div>
+            )}
 
-          {/* EMPTY STATE: GEMINI STYLE GREETING & SUGGESTION CARDS */}
-          {currentMessages.length === 0 ? (
-            <div className="min-h-[70vh] flex flex-col items-center justify-center text-center p-4 space-y-6">
-              {/* Center Persona Avatar (Single clean border) */}
-              <div className="relative flex items-center justify-center">
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-600 border border-white/20 flex items-center justify-center shadow-xl shadow-indigo-600/30">
-                  <Bot className="w-7 h-7 text-white" />
+            {/* EMPTY STATE: GEMINI STYLE GREETING & SUGGESTION CARDS */}
+            {currentMessages.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center py-2 sm:py-6 px-1 space-y-5">
+                {/* Center Persona Avatar (Single clean border) */}
+                <div className="relative flex items-center justify-center">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-600 border border-white/20 flex items-center justify-center shadow-xl shadow-indigo-600/30">
+                    <Bot className="w-6 h-6 sm:w-7 sm:h-7 text-white" />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 px-2">
+                  <h3 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight">
+                    Hey! I&apos;m {persona.name}.
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto leading-relaxed line-clamp-3">
+                    {persona.bio}
+                  </p>
+                </div>
+
+                {/* 4 Gemini-Style Quick Prompt Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 w-full max-w-xl text-left pt-1">
+                  {quickPrompts.map((card, idx) => {
+                    const Icon = card.icon;
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => handleSend(card.prompt)}
+                        disabled={isAiThinking}
+                        className="p-3 sm:p-3.5 rounded-2xl bg-[#0b0f1e]/90 hover:bg-[#12182d] border border-white/10 hover:border-indigo-500/40 transition active:scale-[0.99] group flex flex-col justify-between text-left shadow-lg"
+                      >
+                        <div className="flex items-center gap-2 text-indigo-400 mb-1">
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span className="text-xs font-semibold text-slate-300 group-hover:text-white">
+                            {card.title}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                          &ldquo;{card.prompt}&rdquo;
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-
-              <div>
-                <h3 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">
-                  Hey! I&apos;m {persona.name}.
-                </h3>
-                <p className="text-xs md:text-sm text-slate-400 max-w-md mx-auto mt-1 leading-relaxed">
-                  {persona.bio}
-                </p>
-              </div>
-
-              {/* 4 Gemini-Style Quick Prompt Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-xl text-left pt-2">
-                {quickPrompts.map((card, idx) => {
-                  const Icon = card.icon;
-                  return (
-                    <button
-                      key={idx}
-                      onClick={() => handleSend(card.prompt)}
-                      disabled={isAiThinking}
-                      className="p-3.5 rounded-2xl bg-[#0b0f1e]/90 hover:bg-[#12182d] border border-white/10 hover:border-indigo-500/40 transition group flex flex-col justify-between text-left shadow-lg"
-                    >
-                      <div className="flex items-center gap-2 text-indigo-400 mb-1">
-                        <Icon className="w-4 h-4" />
-                        <span className="text-xs font-semibold text-slate-300 group-hover:text-white">
-                          {card.title}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                        &ldquo;{card.prompt}&rdquo;
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : (
-            // CONVERSATION MESSAGES
-            currentMessages.map((msg) => {
+            ) : (
+              <div className="space-y-4">
+                {currentMessages.map((msg) => {
               const isUser = msg.sender === "user";
               const isEditing = editingMsgId === msg.id;
 
               return (
                 <div
                   key={msg.id}
-                  className={`group flex flex-col ${
+                  className={`group flex flex-col w-full ${
                     isUser ? "items-end" : "items-start"
                   }`}
                 >
                   <div
-                    className={`flex items-start gap-3 max-w-[88%] md:max-w-[78%] ${
+                    className={`flex items-start gap-2.5 sm:gap-3 max-w-[92%] sm:max-w-[82%] md:max-w-[76%] min-w-0 ${
                       isUser ? "flex-row-reverse" : "flex-row"
                     }`}
                   >
-                    {/* Persona Avatar on AI messages */}
+                    {/* Desktop Persona Avatar on AI messages */}
                     {!isUser && (
-                      <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white shrink-0 shadow-md shadow-indigo-600/30 mt-0.5">
+                      <div className="hidden sm:flex w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 items-center justify-center text-white shrink-0 shadow-md shadow-indigo-600/30 mt-0.5">
                         <Bot className="w-4 h-4" />
                       </div>
                     )}
 
                     {/* Message Bubble */}
-                    <div className="space-y-1">
+                    <div className="space-y-1 min-w-0 max-w-full">
                       {!isUser && (
-                        <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono pl-1">
+                        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] text-slate-400 font-mono pl-0.5 flex-wrap">
+                          <span className="sm:hidden w-5 h-5 rounded-md bg-gradient-to-tr from-indigo-600 to-purple-600 inline-flex items-center justify-center text-white shrink-0">
+                            <Bot className="w-3 h-3" />
+                          </span>
                           <span className="font-bold text-slate-300">{persona.name}</span>
                           <span>· {msg.timestamp}</span>
                           {msg.emotion && (
-                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
                               {msg.emotion}
                             </span>
                           )}
@@ -671,19 +680,19 @@ export default function LiveCompanionStagePage() {
                       )}
 
                       <div
-                        className={`rounded-2xl p-4 text-sm leading-relaxed ${
+                        className={`rounded-2xl px-3.5 py-2.5 sm:p-4 text-[13.5px] sm:text-sm leading-relaxed break-words overflow-hidden ${
                           isUser
                             ? "bg-gradient-to-r from-indigo-600 to-indigo-700 text-white rounded-tr-sm shadow-lg shadow-indigo-600/20"
                             : "bg-[#0b0f1d] border border-white/10 text-slate-200 rounded-tl-sm shadow-md"
                         }`}
                       >
                         {isEditing ? (
-                          <div className="space-y-2">
+                          <div className="space-y-2 min-w-[200px]">
                             <textarea
                               rows={2}
                               value={editingText}
                               onChange={(e) => setEditingText(e.target.value)}
-                              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs"
+                              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-base sm:text-xs"
                             />
                             <div className="flex items-center gap-2 justify-end">
                               <button
@@ -701,14 +710,14 @@ export default function LiveCompanionStagePage() {
                             </div>
                           </div>
                         ) : (
-                          <p className="whitespace-pre-wrap">{msg.text}</p>
+                          <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                         )}
                       </div>
 
                       {/* Under-Message Action Buttons (Gemini Style) */}
                       <div
-                        className={`flex items-center gap-2 pt-0.5 text-slate-500 ${
-                          isUser ? "justify-end" : "justify-start pl-1"
+                        className={`flex items-center gap-1 sm:gap-1.5 pt-0.5 text-slate-500 ${
+                          isUser ? "justify-end" : "justify-start pl-0.5"
                         }`}
                       >
                         {/* Audio Playback for AI */}
@@ -724,7 +733,7 @@ export default function LiveCompanionStagePage() {
                                 }
                               }
                             }}
-                            className="p-1 hover:text-indigo-300 transition"
+                            className="p-1.5 hover:text-indigo-300 transition rounded-lg hover:bg-white/5"
                             title="Play Voice Audio"
                           >
                             <Volume2 className="w-3.5 h-3.5" />
@@ -734,7 +743,7 @@ export default function LiveCompanionStagePage() {
                         {/* Copy Button */}
                         <button
                           onClick={() => handleCopy(msg.text, msg.id)}
-                          className="p-1 hover:text-slate-300 transition"
+                          className="p-1.5 hover:text-slate-300 transition rounded-lg hover:bg-white/5"
                           title="Copy message"
                         >
                           {copiedId === msg.id ? (
@@ -748,7 +757,7 @@ export default function LiveCompanionStagePage() {
                         {!isUser && (
                           <button
                             onClick={() => regenerateResponse(persona.id)}
-                            className="p-1 hover:text-indigo-300 transition"
+                            className="p-1.5 hover:text-indigo-300 transition rounded-lg hover:bg-white/5"
                             title="Regenerate reply"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
@@ -762,7 +771,7 @@ export default function LiveCompanionStagePage() {
                               setEditingMsgId(msg.id);
                               setEditingText(msg.text);
                             }}
-                            className="p-1 hover:text-slate-300 transition"
+                            className="p-1.5 hover:text-slate-300 transition rounded-lg hover:bg-white/5"
                             title="Edit prompt"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -772,7 +781,7 @@ export default function LiveCompanionStagePage() {
                         {/* Delete Message */}
                         <button
                           onClick={() => deleteMessage(persona.id, msg.id)}
-                          className="p-1 hover:text-rose-400 transition"
+                          className="p-1.5 hover:text-rose-400 transition rounded-lg hover:bg-white/5"
                           title="Delete message"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -782,44 +791,46 @@ export default function LiveCompanionStagePage() {
                   </div>
                 </div>
               );
-            })
-          )}
+            })}
+              </div>
+            )}
 
           {/* AI Thinking Indicator */}
           {isAiThinking && (
-            <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#0b0f1d] border border-white/10 text-xs text-indigo-300 font-mono animate-pulse w-fit">
-              <Cpu className="w-4 h-4 animate-spin text-indigo-400" />
+            <div className="mt-4 flex items-center gap-3 p-3 rounded-2xl bg-[#0b0f1d] border border-white/10 text-xs text-indigo-300 font-mono animate-pulse w-fit">
+              <Cpu className="w-4 h-4 animate-spin text-indigo-400 shrink-0" />
               <span>{persona.name} is composing response...</span>
             </div>
           )}
 
           <div ref={chatEndRef} />
+          </div>
         </div>
 
         {/* 4. FLOATING INPUT DOCK (Gemini Floating Pill) */}
-        <div className="p-3 md:p-4 pb-20 md:pb-4 shrink-0 bg-gradient-to-t from-[#070913] via-[#070913]/90 to-transparent">
+        <div className="px-2.5 py-2 sm:p-4 shrink-0 bg-gradient-to-t from-[#070913] via-[#070913]/95 to-transparent">
           <div className="max-w-3xl mx-auto space-y-2">
-            {/* System Voice Notice Toast (e.g. 'Microphone closed' or 'Wake phrase detected') */}
+            {/* System Voice Notice Toast */}
             {systemVoiceNotice && (
               <div className="p-2 px-3 rounded-xl bg-slate-900/90 border border-white/10 text-xs text-indigo-300 flex items-center gap-2 shadow-lg w-fit mx-auto animate-in fade-in duration-200">
-                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                 <span>{systemVoiceNotice}</span>
               </div>
             )}
 
-            {/* Interim Voice Speech Banner (Only shown when mic is actively listening) */}
+            {/* Interim Voice Speech Banner */}
             {isListening && (
-              <div className="p-2.5 rounded-2xl bg-indigo-950/90 border border-cyan-500/40 text-xs text-cyan-200 flex items-center justify-between shadow-xl shadow-cyan-500/10 animate-pulse">
-                <span className="flex items-center gap-2">
-                  <Mic className="w-3.5 h-3.5 text-cyan-400 animate-bounce" />
-                  <span>
+              <div className="p-2.5 rounded-2xl bg-indigo-950/90 border border-cyan-500/40 text-xs text-cyan-200 flex items-center justify-between gap-2 shadow-xl shadow-cyan-500/10 animate-pulse">
+                <span className="flex items-center gap-2 min-w-0">
+                  <Mic className="w-3.5 h-3.5 text-cyan-400 animate-bounce shrink-0" />
+                  <span className="truncate">
                     {interimTranscript
                       ? `Listening: "${interimTranscript}"`
-                      : `Microphone active! Speak to ${persona.name} (or say "okay close" to mute)...`}
+                      : `Mic active! Speak to ${persona.name}...`}
                   </span>
                 </span>
-                <span className="text-[10px] text-cyan-400 font-mono font-bold bg-cyan-500/20 px-2 py-0.5 rounded-md">
-                  Active Mic
+                <span className="text-[10px] text-cyan-400 font-mono font-bold bg-cyan-500/20 px-2 py-0.5 rounded-md shrink-0">
+                  Live
                 </span>
               </div>
             )}
@@ -830,13 +841,13 @@ export default function LiveCompanionStagePage() {
                 e.preventDefault();
                 handleSend();
               }}
-              className="relative flex items-center gap-2 p-1.5 md:p-2 rounded-2xl md:rounded-3xl bg-[#0d1222] border border-white/15 shadow-2xl shadow-black/80 focus-within:border-indigo-500/60 transition"
+              className="relative flex items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl md:rounded-3xl bg-[#0d1222] border border-white/15 shadow-2xl shadow-black/80 focus-within:border-indigo-500/60 transition"
             >
-              {/* Mic Toggle Button (By default OFF; say "Hey Maya" or click to activate; say "okay close" or click to stop) */}
+              {/* Mic Toggle Button */}
               <button
                 type="button"
                 onClick={toggleListening}
-                className={`p-2.5 rounded-xl transition ${
+                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center transition shrink-0 ${
                   isListening
                     ? "bg-cyan-500/25 text-cyan-300 border border-cyan-500/40 shadow-lg shadow-cyan-500/25 animate-pulse"
                     : "text-slate-400 hover:text-white hover:bg-white/5"
@@ -854,21 +865,21 @@ export default function LiveCompanionStagePage() {
                 )}
               </button>
 
-              {/* Chat Input Field */}
+              {/* Chat Input Field (text-base on mobile prevents iOS auto-zoom) */}
               <input
                 ref={inputRef}
                 type="text"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                placeholder={`Ask ${persona.name} (English, Bengali, or Banglish)...`}
-                className="flex-1 bg-transparent text-sm text-white placeholder:text-slate-500 focus:outline-none px-2"
+                placeholder={`Message ${persona.name}...`}
+                className="flex-1 min-w-0 bg-transparent text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none px-1.5 sm:px-2"
               />
 
               {/* Send Button */}
               <button
                 type="submit"
                 disabled={!inputText.trim() || isAiThinking}
-                className="w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white flex items-center justify-center shadow-md shadow-indigo-600/30 transition transform active:scale-95 shrink-0"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white flex items-center justify-center shadow-md shadow-indigo-600/30 transition transform active:scale-95 shrink-0"
                 title="Send message"
               >
                 <Send className="w-4 h-4" />
@@ -878,10 +889,10 @@ export default function LiveCompanionStagePage() {
         </div>
       </div>
 
-      {/* 5. HOLOGRAPHIC CHARACTER STAGE MODAL (Open via Eye/Sparkles Icon) */}
+      {/* 5. HOLOGRAPHIC CHARACTER STAGE MODAL (Open via Bot Icon) */}
       {isStageModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl animate-in fade-in duration-200">
-          <div className="relative w-full max-w-lg rounded-3xl bg-[#060810]/95 border border-white/15 p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xl animate-in fade-in duration-200">
+          <div className="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-3xl bg-[#060810]/95 border border-white/15 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-cyan-400" />
